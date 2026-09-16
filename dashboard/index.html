@@ -215,6 +215,18 @@
             </div>
         </section>
 
+        <!-- Test Suites Section -->
+        <section class="suites-section">
+            <div class="section-header">
+                <h2>Test Suites <span id="candidate-badge" class="llm-badge hidden" style="background:var(--brand,#5e6ad2);color:#fff"></span></h2>
+                <button class="btn btn-outline btn-sm" onclick="createSuitePrompt()">+ New Suite</button>
+            </div>
+            <div id="suite-candidates" style="margin-bottom:1rem"></div>
+            <div id="suites-list" class="runs-list">
+                <p class="empty-state">No suites yet. Clean green replay runs land in the candidate inbox automatically — approve them into a suite.</p>
+            </div>
+        </section>
+
         <!-- AI Features Section -->
         <section class="ai-section">
             <div class="section-header">

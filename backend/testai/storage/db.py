@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS test_runs (
     web_vitals TEXT DEFAULT '{}',
     vision_healed INTEGER DEFAULT 0,
     vision_heal_count INTEGER DEFAULT 0,
+    layout_findings TEXT DEFAULT '[]',
     started_at TEXT DEFAULT (datetime('now')),
     finished_at TEXT
 );
@@ -261,6 +262,56 @@ CREATE TABLE IF NOT EXISTS explorations (
 
 CREATE INDEX IF NOT EXISTS idx_explorations_journey ON explorations(journey_id);
 
+CREATE TABLE IF NOT EXISTS suites (
+    id TEXT PRIMARY KEY,
+    name TEXT UNIQUE NOT NULL,
+    description TEXT DEFAULT '',
+    created_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS suite_members (
+    id TEXT PRIMARY KEY,
+    suite_id TEXT REFERENCES suites(id),
+    journey_id TEXT NOT NULL,
+    source_run_id TEXT NOT NULL,
+    base_url TEXT NOT NULL,
+    browser TEXT DEFAULT 'chromium',
+    code TEXT NOT NULL,
+    conftest TEXT DEFAULT '',
+    journey_snapshot TEXT NOT NULL,
+    step_signature TEXT NOT NULL,
+    exporter_version TEXT DEFAULT '',
+    status TEXT DEFAULT 'candidate',
+    approved_by TEXT DEFAULT '',
+    approved_at TEXT DEFAULT '',
+    last_run_id TEXT DEFAULT '',
+    last_run_passed INTEGER,
+    created_at TEXT DEFAULT (datetime('now')),
+    UNIQUE(suite_id, step_signature, base_url, browser)
+);
+
+CREATE INDEX IF NOT EXISTS idx_suite_members_suite ON suite_members(suite_id);
+CREATE INDEX IF NOT EXISTS idx_suite_members_status ON suite_members(status);
+
+CREATE TABLE IF NOT EXISTS run_verdicts (
+    run_id TEXT PRIMARY KEY REFERENCES test_runs(id),
+    journey_id TEXT NOT NULL,
+    verdict TEXT NOT NULL,
+    confidence REAL DEFAULT 0.0,
+    functional TEXT DEFAULT '{}',
+    health TEXT DEFAULT '{}',
+    layout TEXT DEFAULT '{}',
+    cross_browser TEXT DEFAULT '{}',
+    summary TEXT DEFAULT '',
+    model TEXT DEFAULT '',
+    vision_used INTEGER DEFAULT 0,
+    deterministic_only INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_verdicts_journey ON run_verdicts(journey_id);
+
 """
 
 
@@ -305,6 +356,8 @@ class Database:
             self._conn.execute("ALTER TABLE test_runs ADD COLUMN vision_healed INTEGER DEFAULT 0")
         if "vision_heal_count" not in cols:
             self._conn.execute("ALTER TABLE test_runs ADD COLUMN vision_heal_count INTEGER DEFAULT 0")
+        if "layout_findings" not in cols:
+            self._conn.execute("ALTER TABLE test_runs ADD COLUMN layout_findings TEXT DEFAULT '[]'")
 
         # HITL review columns on journeys
         j_cols = {r[1] for r in self._conn.execute("PRAGMA table_info(journeys)").fetchall()}
@@ -461,8 +514,9 @@ class Database:
              healed, heal_attempts, started_at, finished_at,
              console_errors, network_failures, api_calls,
              step_timings, web_vitals,
-             vision_healed, vision_heal_count)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+             vision_healed, vision_heal_count,
+             browser, device)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 run["id"], run["journey_id"], run["base_url"],
                 1 if run.get("passed") else 0,
@@ -480,6 +534,8 @@ class Database:
                 json.dumps(run.get("web_vitals", {})),
                 1 if run.get("vision_healed") else 0,
                 run.get("vision_heal_count", 0),
+                run.get("browser", "chromium"),
+                run.get("device", ""),
             ),
         )
         self.conn.commit()

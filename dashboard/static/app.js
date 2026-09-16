@@ -79,6 +79,7 @@ async function init() {
   loadLLMStatus();
   loadReviewQueue();
   loadReviewStats();
+  loadSuites();
 }
 
 // --- Stats ---
@@ -2687,5 +2688,190 @@ async function saveExpandedJourneys() {
   } catch (e) {
     statusEl.textContent = 'Error: ' + e.message;
     statusEl.style.color = 'var(--red)';
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Test Suites — candidate inbox, approval, batch runs, CI export
+// ---------------------------------------------------------------------------
+
+let _suitesCache = [];
+
+async function loadSuites() {
+  const [suitesData, candsData] = await Promise.all([
+    fetchJSON('/api/suites'),
+    fetchJSON('/api/suites/candidates'),
+  ]);
+  _suitesCache = (suitesData && suitesData.suites) || [];
+  const candidates = (candsData && candsData.candidates) || [];
+
+  const badge = document.getElementById('candidate-badge');
+  if (candidates.length) {
+    badge.textContent = `${candidates.length} candidate${candidates.length > 1 ? 's' : ''}`;
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
+
+  renderCandidates(candidates);
+  renderSuites(_suitesCache);
+}
+
+function _suiteOptions() {
+  return _suitesCache.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+}
+
+function renderCandidates(candidates) {
+  const el = document.getElementById('suite-candidates');
+  if (!candidates.length) { el.innerHTML = ''; return; }
+  el.innerHTML = `
+    <div style="border:1px solid var(--border,#2a2a3a);border-radius:8px;padding:0.75rem 1rem">
+      <strong style="font-size:0.85rem">Candidate inbox — green runs awaiting review</strong>
+      ${candidates.map(c => `
+        <div style="display:flex;align-items:center;gap:0.75rem;padding:0.5rem 0;border-top:1px solid var(--border,#2a2a3a);flex-wrap:wrap">
+          <span style="flex:1;min-width:180px">${esc(c.journey_name || c.journey_id)}
+            <span style="color:var(--text-muted,#888);font-size:0.75rem"> ${esc(c.browser)} · ${esc(c.base_url)}</span></span>
+          ${_suitesCache.length
+            ? `<select id="cand-suite-${esc(c.id)}" class="btn-sm" style="padding:0.3rem">${_suiteOptions()}</select>
+               <button class="btn btn-primary btn-sm" onclick="approveCandidate('${esc(c.id)}')">Approve</button>`
+            : `<button class="btn btn-primary btn-sm" onclick="createSuitePrompt()">Create a suite first</button>`}
+          <button class="btn btn-outline btn-sm" onclick="rejectCandidate('${esc(c.id)}')">Reject</button>
+        </div>`).join('')}
+    </div>`;
+}
+
+function renderSuites(suites) {
+  const el = document.getElementById('suites-list');
+  if (!suites.length) {
+    el.innerHTML = '<p class="empty-state">No suites yet. Clean green replay runs land in the candidate inbox automatically — approve them into a suite.</p>';
+    return;
+  }
+  el.innerHTML = suites.map(s => `
+    <div style="border:1px solid var(--border,#2a2a3a);border-radius:8px;padding:0.75rem 1rem;margin-bottom:0.75rem">
+      <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap">
+        <strong style="flex:1">${esc(s.name)}</strong>
+        <span style="color:var(--text-muted,#888);font-size:0.8rem">${s.approved_count || 0}/${s.member_count || 0} approved</span>
+        <button class="btn btn-outline btn-sm" onclick="toggleSuiteMembers('${esc(s.id)}')">Members</button>
+        <button class="btn btn-primary btn-sm" onclick="runSuite('${esc(s.id)}', '${esc(s.name)}')" ${s.approved_count ? '' : 'disabled'}>&#9654; Run</button>
+        <button class="btn btn-outline btn-sm" onclick="exportSuiteCI('${esc(s.id)}')" ${s.approved_count ? '' : 'disabled'}>Export CI</button>
+        <button class="btn btn-outline btn-sm" onclick="deleteSuite('${esc(s.id)}', '${esc(s.name)}')" title="Delete suite">&#10005;</button>
+      </div>
+      <div id="suite-members-${esc(s.id)}" class="hidden" style="margin-top:0.5rem"></div>
+      <div id="suite-run-${esc(s.id)}" class="hidden" style="margin-top:0.5rem;font-size:0.85rem"></div>
+    </div>`).join('');
+}
+
+async function toggleSuiteMembers(suiteId) {
+  const el = document.getElementById(`suite-members-${suiteId}`);
+  if (!el.classList.contains('hidden')) { el.classList.add('hidden'); return; }
+  const data = await fetchJSON(`/api/suites/${suiteId}`);
+  const members = (data && data.members) || [];
+  el.innerHTML = members.length ? members.map(m => `
+    <div style="display:flex;align-items:center;gap:0.75rem;padding:0.4rem 0;border-top:1px solid var(--border,#2a2a3a);font-size:0.85rem;flex-wrap:wrap">
+      <span style="flex:1;min-width:160px">${esc(m.journey_name || m.journey_id)}</span>
+      <span style="color:var(--text-muted,#888)">${esc(m.browser)}</span>
+      <span>${m.status === 'approved' ? '&#9989;' : m.status === 'rejected' ? '&#10060;' : '&#9203;'} ${esc(m.status)}</span>
+      ${m.stale ? `<span style="color:#f59e0b" title="Journey changed since harvest">stale</span>
+        <button class="btn btn-outline btn-sm" onclick="refreshMember('${esc(m.id)}', '${esc(suiteId)}')">Refresh</button>` : ''}
+      ${m.last_run_id ? `<span style="color:var(--text-muted,#888)">last run: ${m.last_run_passed ? 'passed' : 'failed'}</span>` : ''}
+    </div>`).join('') : '<p class="empty-state" style="padding:0.5rem">No members.</p>';
+  el.classList.remove('hidden');
+}
+
+async function createSuitePrompt() {
+  const name = prompt('Suite name (e.g. "Smoke", "Checkout regression"):');
+  if (!name || !name.trim()) return;
+  const res = await authFetch('/api/suites', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name.trim() }),
+  });
+  if (!res.ok) { alert('Could not create suite: ' + ((await res.json()).detail || res.status)); return; }
+  loadSuites();
+}
+
+async function approveCandidate(memberId) {
+  const sel = document.getElementById(`cand-suite-${memberId}`);
+  const suiteId = sel ? sel.value : '';
+  if (suiteId) {
+    await authFetch(`/api/suites/members/${memberId}/assign`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ suite_id: suiteId }),
+    });
+  }
+  await authFetch(`/api/suites/members/${memberId}/approve`, { method: 'POST' });
+  loadSuites();
+}
+
+async function rejectCandidate(memberId) {
+  await authFetch(`/api/suites/members/${memberId}/reject`, { method: 'POST' });
+  loadSuites();
+}
+
+async function refreshMember(memberId, suiteId) {
+  await authFetch(`/api/suites/members/${memberId}/refresh`, { method: 'POST' });
+  const el = document.getElementById(`suite-members-${suiteId}`);
+  el.classList.add('hidden');
+  toggleSuiteMembers(suiteId);
+  loadSuites();
+}
+
+async function deleteSuite(suiteId, name) {
+  if (!confirm(`Delete suite "${name}" and all its members?`)) return;
+  await authFetch(`/api/suites/${suiteId}`, { method: 'DELETE' });
+  loadSuites();
+}
+
+async function exportSuiteCI(suiteId) {
+  const res = await authFetch(`/api/suites/${suiteId}/export/ci`);
+  if (!res.ok) { alert('Export failed: ' + res.status); return; }
+  const blob = await res.blob();
+  const dispo = res.headers.get('Content-Disposition') || '';
+  const m = dispo.match(/filename="([^"]+)"/);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = m ? m[1] : 'vigil-suite.zip';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+async function runSuite(suiteId, name) {
+  const box = document.getElementById(`suite-run-${suiteId}`);
+  box.classList.remove('hidden');
+  box.innerHTML = `Running suite <strong>${esc(name)}</strong>…`;
+
+  const res = await authFetch(`/api/suites/${suiteId}/run`, { method: 'POST' });
+  if (!res.ok) { box.innerHTML = 'Run failed to start: ' + res.status; return; }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  const lines = [];
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split('\n\n');
+    buffer = parts.pop();
+    for (const part of parts) {
+      const dataLine = part.split('\n').find(l => l.startsWith('data:'));
+      if (!dataLine) continue;
+      let msg;
+      try { msg = JSON.parse(dataLine.slice(5)); } catch { continue; }
+      if (msg.type === 'member_start') {
+        lines.push(`&#9203; ${esc(msg.journey_name || msg.member_id)} (${esc(msg.browser)})…`);
+      } else if (msg.type === 'member_done') {
+        lines[lines.length - 1] =
+          `${msg.passed ? '&#9989;' : '&#10060;'} ${lines[lines.length - 1].replace(/^\S+\s/, '').replace(/…$/, '')}` +
+          ` — ${(msg.duration_ms / 1000).toFixed(1)}s${msg.passed ? '' : ' · ' + esc(msg.error || 'failed')}`;
+      } else if (msg.type === 'suite_done') {
+        lines.push(`<strong>${msg.passed}/${msg.total} passed</strong>`);
+        loadRunHistory();
+        loadSuites();
+      }
+      box.innerHTML = lines.join('<br>');
+    }
   }
 }

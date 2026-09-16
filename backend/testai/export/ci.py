@@ -21,13 +21,14 @@ def generate_github_actions(
     retries: int = 2,
     visual_regression: bool = False,
     slack_webhook: bool = False,
+    test_path: str = "test_replay.py",
 ) -> str:
     if framework == "cypress":
         return _cypress_workflow(base_url, cron, node_version, has_auth, browsers, retries, slack_webhook)
     return _playwright_workflow(
         base_url, cron, python_version, has_auth,
         browsers or ["chromium"], parallel_shards, retries,
-        visual_regression, slack_webhook,
+        visual_regression, slack_webhook, test_path,
     )
 
 
@@ -35,6 +36,7 @@ def _playwright_workflow(
     base_url: str, cron: str, python_version: str, has_auth: bool,
     browsers: List[str], parallel_shards: int, retries: int,
     visual_regression: bool, slack_webhook: bool,
+    test_path: str = "test_replay.py",
 ) -> str:
     trigger = f"""
   schedule:
@@ -143,7 +145,7 @@ jobs:
         id: test1
         continue-on-error: true
         run: |
-          pytest test_replay.py -v \\
+          pytest {test_path} -v \\
             --base-url ${{{{ env.BASE_URL }}}} \\
             {browser_arg} \\
             --tb=short{shard_arg} \\
@@ -156,7 +158,7 @@ jobs:
         if: steps.test1.outcome == 'failure'
         run: |
           echo "Retrying failed tests ({retries - 1} retries remaining)..."
-          pytest test_replay.py -v \\
+          pytest {test_path} -v \\
             --base-url ${{{{ env.BASE_URL }}}} \\
             {browser_arg} \\
             --tb=short{shard_arg} \\

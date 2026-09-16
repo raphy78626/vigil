@@ -210,10 +210,16 @@ async def _stream_replay(
 
             if "__CONSOLE_ERROR__:" in line:
                 console_errors.append(line.split("__CONSOLE_ERROR__:", 1)[1].strip())
+            elif "__PAGE_ERROR__:" in line:
+                console_errors.append("[pageerror] " + line.split("__PAGE_ERROR__:", 1)[1].strip())
             elif "__NET_FAIL__:" in line:
                 network_failures.append(line.split("__NET_FAIL__:", 1)[1].strip())
             elif "__API_CALL__:" in line:
-                api_calls.append(line.split("__API_CALL__:", 1)[1].strip())
+                _raw_call = line.split("__API_CALL__:", 1)[1].strip()
+                try:
+                    api_calls.append(json.loads(_raw_call))
+                except json.JSONDecodeError:
+                    api_calls.append(_raw_call)
                 full_output.append(line)
                 continue
 
@@ -438,6 +444,8 @@ async def _stream_replay(
                     "api_calls": api_calls[:200],
                     "step_timings": step_timings,
                     "web_vitals": web_vitals,
+                    "browser": browser,
+                    "device": device,
                 }
             )
         except Exception as _e:
@@ -453,6 +461,23 @@ async def _stream_replay(
                 yield f"data: {json.dumps({'type': 'visual_regression', 'results': vr_results, 'regressions': len(vr_failed)})}\n\n"
             except Exception as e:
                 yield f"data: {json.dumps({'type': 'line', 'text': f'Visual regression error: {e}'})}\n\n"
+
+        # Harvest clean green runs into the suite candidate inbox.
+        # Healed runs are excluded — they need human eyes before joining a suite.
+        if passed and not (healed or vision_healed):
+            try:
+                candidate = state.suite_store.harvest_candidate(
+                    run_id=run_id,
+                    journey=journey,
+                    code=current_code,
+                    conftest=conftest_code,
+                    browser=browser,
+                    base_url=base_url or default_origin,
+                )
+                if candidate:
+                    yield f"data: {json.dumps({'type': 'suite_candidate', 'member_id': candidate['id'], 'journey_name': candidate['journey_name']})}\n\n"
+            except Exception as _e:
+                print(f"[warn] suite harvest failed for run {run_id}: {_e}", file=sys.stderr)
 
         _done_payload = {
             'type': 'done',

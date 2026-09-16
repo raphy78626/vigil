@@ -30,6 +30,7 @@ from testai.cluster.merger import JourneyMerger
 from testai.cluster.suite_gen import SuiteGenerator
 from testai.credentials import CredentialManager
 from testai.capture import RichEventProcessor, ShadowDOMHandler
+from testai.suites import SuiteStore
 
 coverage_analyzer = CoverageAnalyzer(db)
 playwright_exporter = PlaywrightExporter()
@@ -49,6 +50,7 @@ suite_generator = SuiteGenerator()
 credential_manager = CredentialManager()
 rich_event_processor = RichEventProcessor()
 shadow_dom_handler = ShadowDOMHandler()
+suite_store = SuiteStore(db)
 
 # Note: admin user creation happens at server startup (server.py @app.on_event("startup")),
 # not at module import time, so pytest runs don't create the admin account.
