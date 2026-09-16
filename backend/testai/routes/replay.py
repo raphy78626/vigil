@@ -173,6 +173,7 @@ async def _stream_replay(
         console_errors: list = []
         network_failures: list = []
         api_calls: list = []
+        layout_findings: list = []
         step_timings: dict = {}
         web_vitals: dict = {}
         vision_healed = False
@@ -205,6 +206,16 @@ async def _stream_replay(
                     web_vitals = json.loads(line.split("__WEB_VITALS__:")[1].strip())
                     yield f"data: {json.dumps({'type': 'web_vitals', 'data': web_vitals})}\n\n"
                 except (json.JSONDecodeError, IndexError):
+                    pass
+                continue
+
+            if "__LAYOUT__:" in line:
+                try:
+                    _lp = json.loads(line.split("__LAYOUT__:", 1)[1].strip())
+                    for _f in _lp.get("findings", []):
+                        _f["step"] = _lp.get("step", 0)
+                        layout_findings.append(_f)
+                except (json.JSONDecodeError, AttributeError):
                     pass
                 continue
 
@@ -420,34 +431,34 @@ async def _stream_replay(
         total_m = _re.search(r"All (\d+) steps", current_code)
         total_steps = int(total_m.group(1)) if total_m else step_count
 
+        run_record = {
+            "id": run_id,
+            "journey_id": journey.id,
+            "base_url": base_url or default_origin,
+            "passed": passed,
+            "total_steps": total_steps,
+            "passed_steps": step_count if passed else step_count,
+            "duration_ms": duration,
+            "exit_code": proc.returncode,
+            "headed": headed,
+            "error_message": "" if passed else error_msg,
+            "started_at": started_at,
+            "finished_at": finished_at,
+            "healed": healed or vision_healed,
+            "heal_attempts": heal_attempt,
+            "vision_healed": vision_healed,
+            "vision_heal_count": vision_heal_count,
+            "console_errors": console_errors[:100],
+            "network_failures": network_failures[:100],
+            "api_calls": api_calls[:200],
+            "step_timings": step_timings,
+            "web_vitals": web_vitals,
+            "browser": browser,
+            "device": device,
+            "layout_findings": layout_findings[:100],
+        }
         try:
-            state.db.insert_test_run(
-                {
-                    "id": run_id,
-                    "journey_id": journey.id,
-                    "base_url": base_url or default_origin,
-                    "passed": passed,
-                    "total_steps": total_steps,
-                    "passed_steps": step_count if passed else step_count,
-                    "duration_ms": duration,
-                    "exit_code": proc.returncode,
-                    "headed": headed,
-                    "error_message": "" if passed else error_msg,
-                    "started_at": started_at,
-                    "finished_at": finished_at,
-                    "healed": healed or vision_healed,
-                    "heal_attempts": heal_attempt,
-                    "vision_healed": vision_healed,
-                    "vision_heal_count": vision_heal_count,
-                    "console_errors": console_errors[:100],
-                    "network_failures": network_failures[:100],
-                    "api_calls": api_calls[:200],
-                    "step_timings": step_timings,
-                    "web_vitals": web_vitals,
-                    "browser": browser,
-                    "device": device,
-                }
-            )
+            state.db.insert_test_run(run_record)
         except Exception as _e:
             print(f"[warn] failed to record test run {run_id}: {_e}", file=sys.stderr)
 
@@ -462,9 +473,49 @@ async def _stream_replay(
             except Exception as e:
                 yield f"data: {json.dumps({'type': 'line', 'text': f'Visual regression error: {e}'})}\n\n"
 
+        # Post-run judge (inform-only — never fails the stream or the run)
+        verdict_row = None
+        try:
+            from testai.judge import judge_run
+
+            yield f"data: {json.dumps({'type': 'judging'})}\n\n"
+            _judge_shots = [s["data"] for s in (collected_screenshots[:1] + collected_screenshots[-3:])]
+            _loop = asyncio.get_event_loop()
+            verdict_row = await _loop.run_in_executor(
+                None,
+                lambda: judge_run(state.db, state.llm, run_record, journey.name, _judge_shots),
+            )
+            state.db.insert_run_verdict(verdict_row)
+            yield (
+                "data: "
+                + json.dumps({
+                    "type": "verdict",
+                    "verdict": verdict_row["verdict"],
+                    "confidence": verdict_row["confidence"],
+                    "summary": verdict_row["summary"][:400],
+                    "scores": {
+                        "functional": verdict_row["functional"].get("score"),
+                        "health": verdict_row["health"].get("score"),
+                        "layout": verdict_row["layout"].get("score"),
+                    },
+                    "deterministic_only": verdict_row["deterministic_only"],
+                })
+                + "\n\n"
+            )
+            if verdict_row["verdict"] == "needs_human" or (
+                not verdict_row["deterministic_only"]
+                and verdict_row["confidence"] < state.review_manager.threshold
+            ):
+                state.review_manager.flag_journey_from_run(
+                    journey.id, run_id, verdict_row.get("needs_human_reason") or verdict_row["summary"]
+                )
+        except Exception as _e:
+            print(f"[warn] judge failed for run {run_id}: {_e}", file=sys.stderr)
+
         # Harvest clean green runs into the suite candidate inbox.
-        # Healed runs are excluded — they need human eyes before joining a suite.
-        if passed and not (healed or vision_healed):
+        # Criteria: passed, zero heals, and a green judge verdict (deterministic green counts).
+        _verdict_green = verdict_row is None or verdict_row["verdict"] == "green"
+        if passed and not (healed or vision_healed) and _verdict_green:
             try:
                 candidate = state.suite_store.harvest_candidate(
                     run_id=run_id,
@@ -497,6 +548,7 @@ async def _stream_replay(
             'vision_healed': vision_healed,
             'vision_heal_count': vision_heal_count,
             'soft_results': soft_results,
+            'verdict': verdict_row['verdict'] if verdict_row else None,
         }
         yield f"data: {json.dumps(_done_payload)}\n\n"
 

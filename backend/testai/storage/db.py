@@ -515,8 +515,8 @@ class Database:
              console_errors, network_failures, api_calls,
              step_timings, web_vitals,
              vision_healed, vision_heal_count,
-             browser, device)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+             browser, device, layout_findings)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 run["id"], run["journey_id"], run["base_url"],
                 1 if run.get("passed") else 0,
@@ -536,9 +536,44 @@ class Database:
                 run.get("vision_heal_count", 0),
                 run.get("browser", "chromium"),
                 run.get("device", ""),
+                json.dumps(run.get("layout_findings", [])),
             ),
         )
         self.conn.commit()
+
+    def insert_run_verdict(self, v: Dict) -> None:
+        self.conn.execute(
+            """INSERT OR REPLACE INTO run_verdicts
+            (run_id, journey_id, verdict, confidence, functional, health,
+             layout, cross_browser, summary, model, vision_used, deterministic_only)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                v["run_id"], v["journey_id"], v["verdict"],
+                v.get("confidence", 0.0),
+                json.dumps(v.get("functional", {})),
+                json.dumps(v.get("health", {})),
+                json.dumps(v.get("layout", {})),
+                json.dumps(v.get("cross_browser", {})),
+                v.get("summary", ""), v.get("model", ""),
+                1 if v.get("vision_used") else 0,
+                1 if v.get("deterministic_only") else 0,
+            ),
+        )
+        self.conn.commit()
+
+    def get_run_verdict(self, run_id: str) -> Optional[Dict]:
+        row = self.conn.execute(
+            "SELECT * FROM run_verdicts WHERE run_id = ?", (run_id,)
+        ).fetchone()
+        if not row:
+            return None
+        v = dict(row)
+        for k in ("functional", "health", "layout", "cross_browser"):
+            try:
+                v[k] = json.loads(v.get(k) or "{}")
+            except json.JSONDecodeError:
+                v[k] = {}
+        return v
 
     def get_run_diagnostics(self, run_id: str) -> Optional[Dict]:
         """Return console errors, network failures, and API calls for a completed run."""
@@ -559,16 +594,20 @@ class Database:
     def get_test_runs(self, journey_id: Optional[str] = None, limit: int = 50) -> List[Dict]:
         if journey_id:
             rows = self.conn.execute(
-                """SELECT tr.*, j.name as journey_name, j.domain
+                """SELECT tr.*, j.name as journey_name, j.domain,
+                       rv.verdict, rv.confidence AS verdict_confidence
                 FROM test_runs tr JOIN journeys j ON tr.journey_id = j.id
+                LEFT JOIN run_verdicts rv ON rv.run_id = tr.id
                 WHERE tr.journey_id = ?
                 ORDER BY tr.started_at DESC LIMIT ?""",
                 (journey_id, limit),
             ).fetchall()
         else:
             rows = self.conn.execute(
-                """SELECT tr.*, j.name as journey_name, j.domain
+                """SELECT tr.*, j.name as journey_name, j.domain,
+                       rv.verdict, rv.confidence AS verdict_confidence
                 FROM test_runs tr JOIN journeys j ON tr.journey_id = j.id
+                LEFT JOIN run_verdicts rv ON rv.run_id = tr.id
                 ORDER BY tr.started_at DESC LIMIT ?""",
                 (limit,),
             ).fetchall()

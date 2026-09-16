@@ -288,12 +288,15 @@ async function loadRunHistory() {
     const time = r.started_at ? new Date(r.started_at).toLocaleString() : '';
     const healedBadge = r.healed ? '<span class="run-healed-badge">AI HEALED</span>' : '';
     const visionBadge = r.vision_healed ? '<span class="run-vision-badge">VISION HEALED</span>' : '';
+    const verdictBadge = _verdictChip(r.verdict);
+    const browserInfo = r.browser && r.browser !== 'chromium' ? ` · ${esc(r.browser)}` : '';
+    const deviceInfo = r.device ? ` · ${esc(r.device)}` : '';
     return `
-      <div class="run-card ${cls}">
+      <div class="run-card ${cls}" onclick="showVerdict('${esc(r.id)}')" style="cursor:pointer" title="Click for judge verdict">
         <span class="run-icon">${icon}</span>
         <div class="run-info">
-          <div class="run-name">${esc(r.journey_name || '')}${healedBadge}${visionBadge}</div>
-          <div class="run-meta">${esc(r.base_url)} · ${r.passed_steps}/${r.total_steps} steps · ${dur}</div>
+          <div class="run-name">${esc(r.journey_name || '')}${verdictBadge}${healedBadge}${visionBadge}</div>
+          <div class="run-meta">${esc(r.base_url)} · ${r.passed_steps}/${r.total_steps} steps · ${dur}${browserInfo}${deviceInfo}</div>
         </div>
         <div class="run-time">${time}</div>
       </div>`;
@@ -857,6 +860,19 @@ async function runReplay() {
             appendLine(`✓ Healed by ${msg.model}`, 'term-heal-ok');
           } else if (msg.type === 'heal_fail') {
             appendLine(`✗ Heal failed: ${msg.reason}`, 'term-heal-fail');
+          } else if (msg.type === 'judging') {
+            appendLine('⚖ Judge reviewing run output…', 'term-step');
+          } else if (msg.type === 'verdict') {
+            const s = msg.scores || {};
+            appendLine(
+              `⚖ Verdict: ${(msg.verdict || '').toUpperCase()} ` +
+              `(functional ${s.functional ?? '—'} · health ${s.health ?? '—'} · layout ${s.layout ?? '—'}` +
+              `${msg.deterministic_only ? ' · rules-only' : ''})`,
+              msg.verdict === 'green' ? 'term-pass' : msg.verdict === 'red' ? 'term-fail' : 'term-warn');
+            if (msg.summary) appendLine(`  ${msg.summary}`, '');
+          } else if (msg.type === 'suite_candidate') {
+            appendLine(`📥 Green run harvested → suite candidate: ${msg.journey_name}`, 'term-pass');
+            loadSuites();
           } else if (msg.type === 'done') {
             appendLine('');
             const fill = document.getElementById('progress-fill');
@@ -2874,4 +2890,45 @@ async function runSuite(suiteId, name) {
       box.innerHTML = lines.join('<br>');
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// Judge verdicts
+// ---------------------------------------------------------------------------
+
+const _VERDICT_STYLE = {
+  green:       { bg: '#16a34a', label: 'GREEN' },
+  amber:       { bg: '#d97706', label: 'AMBER' },
+  red:         { bg: '#dc2626', label: 'RED' },
+  needs_human: { bg: '#7c3aed', label: 'NEEDS HUMAN' },
+};
+
+function _verdictChip(verdict) {
+  const v = _VERDICT_STYLE[verdict];
+  if (!v) return '';
+  return ` <span style="background:${v.bg};color:#fff;font-size:0.6rem;font-weight:700;
+    padding:0.1rem 0.4rem;border-radius:4px;vertical-align:middle">${v.label}</span>`;
+}
+
+async function showVerdict(runId) {
+  const res = await authFetch(`/api/runs/${runId}/verdict`);
+  if (res.status === 404) { alert('No judge verdict for this run (pre-judge run). Use re-judge via API.'); return; }
+  if (!res.ok) return;
+  const v = await res.json();
+  const dim = (name, d) =>
+    `${name}: ${d.score ?? '—'}/100${d.summary ? ' — ' + d.summary : ''}` +
+    ((d.signals || []).length ? '\n    ' + d.signals.slice(0, 4).join('\n    ') : '');
+  alert(
+    `Judge verdict: ${(v.verdict || '').toUpperCase()}  (confidence ${(v.confidence * 100).toFixed(0)}%` +
+    `${v.deterministic_only ? ', deterministic-only' : ', model: ' + (v.model || 'n/a')}` +
+    `${v.vision_used ? ', vision' : ''})\n\n` +
+    `${v.summary}\n\n` +
+    dim('Functional', v.functional || {}) + '\n' +
+    dim('Health', v.health || {}) + '\n' +
+    dim('Layout', v.layout || {}) +
+    ((v.cross_browser || {}).browsers
+      ? '\nCross-browser: ' + (v.cross_browser.consistent ? 'consistent' : 'INCONSISTENT') +
+        ' across ' + Object.keys(v.cross_browser.browsers).join(', ')
+      : '')
+  );
 }

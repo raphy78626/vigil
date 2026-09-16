@@ -15,7 +15,7 @@ from testai import state
 from testai.routes import (
     ingest, journeys, replay, runs, reviews, ai,
     auth_routes, settings, misc, export, explorer,
-    explore_mutations, audit, helpers, suites,
+    explore_mutations, audit, helpers, suites, judge,
 )
 from testai.team.auth import require_auth
 
@@ -91,6 +91,7 @@ app.include_router(explorer.router, dependencies=_auth_dep)
 app.include_router(explore_mutations.router, dependencies=_auth_dep)
 app.include_router(audit.router, dependencies=_auth_dep)
 app.include_router(suites.router, dependencies=_auth_dep)
+app.include_router(judge.router, dependencies=_auth_dep)
 
 
 def main():

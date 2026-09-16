@@ -69,3 +69,11 @@ class ReviewManager:
 
     def batch_approve(self, journey_ids: List[str], reviewer: str = "") -> int:
         return self.db.batch_update_review_status(journey_ids, "approved", reviewer)
+
+    def flag_journey_from_run(self, journey_id: str, run_id: str, reason: str = "") -> None:
+        """Judge verdict flagged a run — pull its journey back into the review queue."""
+        self.db.set_review_status(journey_id, "pending_review", "judge")
+        self.db.log_review_action(
+            journey_id, "judge_flagged", "judge",
+            f"run={run_id}" + (f" — {reason[:200]}" if reason else ""),
+        )
