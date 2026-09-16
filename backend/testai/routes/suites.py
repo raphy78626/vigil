@@ -103,7 +103,7 @@ async def approve_member(member_id: str, payload: dict = Depends(require_auth)):
     member = state.suite_store.get_member(member_id)
     if not member:
         raise HTTPException(status_code=404, detail="Member not found")
-    reviewer = payload.get("username", "")
+    reviewer = payload.get("sub", "")
     state.suite_store.set_member_status(member_id, "approved", reviewer)
     _audit(member["journey_id"], "suite_member_approved", reviewer, f"member={member_id}")
     return {"ok": True, "status": "approved"}
@@ -114,7 +114,7 @@ async def reject_member(member_id: str, payload: dict = Depends(require_auth)):
     member = state.suite_store.get_member(member_id)
     if not member:
         raise HTTPException(status_code=404, detail="Member not found")
-    reviewer = payload.get("username", "")
+    reviewer = payload.get("sub", "")
     state.suite_store.set_member_status(member_id, "rejected")
     _audit(member["journey_id"], "suite_member_rejected", reviewer, f"member={member_id}")
     return {"ok": True, "status": "rejected"}
@@ -145,7 +145,7 @@ async def refresh_member(member_id: str, payload: dict = Depends(require_auth)):
         (new_code, new_conftest, _snapshot(journey.steps), step_signature(journey.steps), member_id),
     )
     state.db.conn.commit()
-    _audit(member["journey_id"], "suite_member_refreshed", payload.get("username", ""), f"member={member_id}")
+    _audit(member["journey_id"], "suite_member_refreshed", payload.get("sub", ""), f"member={member_id}")
     return {"ok": True, "status": "candidate", "note": "Refreshed from journey — needs re-approval."}
 
 

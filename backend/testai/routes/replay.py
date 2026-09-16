@@ -512,10 +512,11 @@ async def _stream_replay(
         except Exception as _e:
             print(f"[warn] judge failed for run {run_id}: {_e}", file=sys.stderr)
 
-        # Harvest clean green runs into the suite candidate inbox.
-        # Criteria: passed, zero heals, and a green judge verdict (deterministic green counts).
-        _verdict_green = verdict_row is None or verdict_row["verdict"] == "green"
-        if passed and not (healed or vision_healed) and _verdict_green:
+        # Harvest clean runs into the suite candidate inbox.
+        # Candidates still require human approval, so amber runs are allowed in —
+        # only red / needs_human verdicts (and healed runs) are kept out.
+        _verdict_ok = verdict_row is None or verdict_row["verdict"] in ("green", "amber")
+        if passed and not (healed or vision_healed) and _verdict_ok:
             try:
                 candidate = state.suite_store.harvest_candidate(
                     run_id=run_id,
