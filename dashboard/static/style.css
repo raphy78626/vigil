@@ -211,6 +211,17 @@ code {
     border: 1px solid transparent;
     text-decoration: none;
     user-select: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.modal-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 24px;
+    border-top: 1px solid var(--border);
+    padding-top: 16px;
 }
 
 .btn:disabled {

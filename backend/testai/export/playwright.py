@@ -367,7 +367,7 @@ def _fill_value(step: Step) -> str:
                or s.get("placeholder") or "")
     if not raw_key or _is_react_id(raw_key):
         raw_key = s.get("css", "field")
-    field_key = re.sub(r"[^a-z0-9]", "_", raw_key)
+    field_key = re.sub(r"[^a-z0-9]", "_", re.sub(r"(?<=[a-z0-9])([A-Z])", r"_\1", raw_key).lower())
     env_key = re.sub(r"[^A-Z0-9]", "_", field_key.upper()).strip("_")
     is_redacted = val in ("[REDACTED]", "")
     if is_redacted:
@@ -1249,7 +1249,7 @@ def _render(journey: Journey) -> str:
                        or s.get("placeholder") or "")
             if not raw_key or _is_react_id(raw_key):
                 raw_key = s.get("css", "field")
-            field_key = re.sub(r"[^a-z0-9]", "_", raw_key)
+            field_key = re.sub(r"[^a-z0-9]", "_", re.sub(r"(?<=[a-z0-9])([A-Z])", r"_\1", raw_key).lower())
             env_key = re.sub(r"[^A-Z0-9]", "_", field_key.upper()).strip("_")
             is_secret = s.get("input_type") == "password" or val in ("[REDACTED]", "")
             all_env_vars.append((env_key, val if not is_secret else "", is_secret))

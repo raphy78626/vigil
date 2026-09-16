@@ -218,7 +218,7 @@ async function openJourney(id) {
           </div>
         </li>`).join('')}
     </ul>
-    <div class="modal-actions" style="margin-top: 24px; display: flex; gap: 12px; border-top: 1px solid var(--border); padding-top: 16px;">
+    <div class="modal-actions">
       <button class="btn btn-primary" onclick="closeModal(); openReplayModal('${id}', '${esc(journey.name)}', '${esc(_extractBaseUrl(steps))}')">▶ Replay</button>
       <button class="btn btn-explore" onclick="closeModal(); openExploreModal('${id}', '${esc(journey.name)}', '${esc(_extractBaseUrl(steps))}')">&#128270; Explore</button>
       <button class="btn btn-outline" onclick="expandJourney('${id}')">&#127793; Discover Related Flows</button>
@@ -2992,3 +2992,23 @@ async function deleteConnector(id) {
   await authFetch(`/api/integrations/connectors/${id}`, { method: 'DELETE' });
   loadConnectors();
 }
+
+// ---------------------------------------------------------------------------
+// Global modal dismissal — Escape key and backdrop click
+// ---------------------------------------------------------------------------
+
+function _dismissModal(modal) {
+  if (modal.id === 'replay-modal') { closeReplayModal(); return; }
+  modal.classList.add('hidden');
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  document.querySelectorAll('.modal:not(.hidden)').forEach(_dismissModal);
+});
+
+document.addEventListener('click', (e) => {
+  if (e.target.classList && e.target.classList.contains('modal') && !e.target.classList.contains('hidden')) {
+    _dismissModal(e.target);
+  }
+});
