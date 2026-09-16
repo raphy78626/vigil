@@ -550,6 +550,24 @@ async def _stream_replay(
             'soft_results': soft_results,
             'verdict': verdict_row['verdict'] if verdict_row else None,
         }
+
+        # Channel connectors (Slack/Teams) — outbound webhooks, fire-and-forget
+        try:
+            _loop = asyncio.get_event_loop()
+            await _loop.run_in_executor(None, lambda: state.notifier.notify_run(
+                journey_name=journey.name,
+                passed=passed,
+                run_id=run_id,
+                base_url=base_url or default_origin,
+                duration_ms=duration,
+                browser=browser,
+                healed=healed or vision_healed,
+                error="" if passed else error_msg,
+                verdict=verdict_row["verdict"] if verdict_row else "",
+            ))
+        except Exception as _e:
+            print(f"[warn] notify failed for run {run_id}: {_e}", file=sys.stderr)
+
         yield f"data: {json.dumps(_done_payload)}\n\n"
 
 

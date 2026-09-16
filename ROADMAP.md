@@ -237,9 +237,10 @@ All 9 pilot-blocking items shipped.
 ## Phase 3: Platform — Make It Sticky (Q4 2026 - Q1 2027)
 
 ### 3.1 Integrations
-- [x] Slack/Teams bot for journey queries — **Done v0.3**
-- [ ] Jira: auto-link journeys to tickets
-- [x] GitHub Actions CI/CD replay triggers — **Done**
+- [x] Slack/Teams **channel connectors** (outbound webhooks, run results + judge verdicts) — **Done v0.4**
+- [ ] Jira: create issue from failed run (REST + API token, no OAuth) — *deferred until the judge's false-positive rate is measured; auto-filed tickets from an untrusted tool poison the backlog*
+- [ ] OAuth2 bot apps for Slack/Teams (interactive slash commands, channel discovery) — *paid-tier work; webhook connectors deliver the pilot value*
+- [x] GitHub Actions CI/CD replay triggers — **Done** (now also per-suite export with browser matrix)
 - [ ] Jenkins CI/CD integration
 - [ ] GitLab CI/CD integration
 - [ ] Import into Testim/Mabl/Cypress Dashboard
@@ -251,9 +252,9 @@ All 9 pilot-blocking items shipped.
 - [ ] Rate limiting
 
 ### 3.3 App-Agnostic Expansion
-- [ ] Mobile web via Chrome DevTools mobile mode
+- [x] Mobile **web** emulation (6 device profiles: viewport/UA/touch/DPR applied to replay; judge layout checks catch touch-target + overflow breaks on mobile viewports) — **Done v0.4**
 - [ ] Electron desktop agent
-- [ ] Mobile native via Appium/Maestro bridge
+- [ ] Mobile **native** — designed, not built. Architecture: Appium 2 as the driver layer (UiAutomator2 for Android, XCUITest for iOS); a `DeviceProvider` interface mirroring `SUPPORTED_BROWSERS` so runs/suites/judge schemas stay unchanged (runs already carry a `device` column); multi-device = N parallel pytest workers each bound to a device serial/UDID; screen mirroring as view-only dashboard streams via scrcpy (Android) and QuickTime capture (iOS, macOS host only). **Build trigger: web pilot passes the kill metric AND a named pilot team demands native mobile with a concrete device matrix.**
 - [ ] Desktop app via Accessibility API
 - [ ] Legacy app via OpenCV + Vision LLM
 

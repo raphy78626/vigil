@@ -1260,6 +1260,7 @@ async function loadLLMStatus() {
 // --- LLM Settings Modal ---
 
 async function openSettingsModal() {
+  loadConnectors();
   const data = await fetchJSON('/api/settings/llm');
   if (!data) return;
   _llmProviders = data.providers || {};
@@ -2931,4 +2932,63 @@ async function showVerdict(runId) {
         ' across ' + Object.keys(v.cross_browser.browsers).join(', ')
       : '')
   );
+}
+
+// ---------------------------------------------------------------------------
+// Channel connectors (Slack/Teams outbound webhooks)
+// ---------------------------------------------------------------------------
+
+async function loadConnectors() {
+  const data = await fetchJSON('/api/integrations/connectors');
+  const el = document.getElementById('connectors-list');
+  if (!el) return;
+  const conns = (data && data.connectors) || [];
+  if (!conns.length) {
+    el.innerHTML = '<p class="empty-state" style="padding:0.25rem">No connectors configured.</p>';
+    return;
+  }
+  el.innerHTML = conns.map(c => `
+    <div style="display:flex;align-items:center;gap:0.6rem;padding:0.35rem 0;font-size:0.85rem;flex-wrap:wrap">
+      <strong style="text-transform:capitalize">${esc(c.platform)}</strong>
+      <span style="color:var(--text-muted,#888)">${esc(c.webhook_url)}</span>
+      <span style="color:var(--text-muted,#888)">· ${esc(c.notify_on)}</span>
+      <button class="btn btn-outline btn-sm" onclick="testConnector('${esc(c.id)}')">Test</button>
+      <button class="btn btn-outline btn-sm" onclick="deleteConnector('${esc(c.id)}')">&#10005;</button>
+    </div>`).join('');
+}
+
+async function addConnector() {
+  const status = document.getElementById('connector-status');
+  const res = await authFetch('/api/integrations/connectors', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      platform: document.getElementById('conn-platform').value,
+      webhook_url: document.getElementById('conn-url').value.trim(),
+      notify_on: document.getElementById('conn-notify-on').value,
+    }),
+  });
+  if (!res.ok) {
+    status.textContent = (await res.json()).detail || 'Failed';
+    status.style.color = 'var(--red)';
+    return;
+  }
+  document.getElementById('conn-url').value = '';
+  status.textContent = 'Added';
+  status.style.color = 'var(--green)';
+  loadConnectors();
+}
+
+async function testConnector(id) {
+  const status = document.getElementById('connector-status');
+  status.textContent = 'Sending test message…';
+  status.style.color = '';
+  const res = await authFetch(`/api/integrations/connectors/${id}/test`, { method: 'POST' });
+  status.textContent = res.ok ? 'Test message sent ✓' : ((await res.json()).detail || 'Failed');
+  status.style.color = res.ok ? 'var(--green)' : 'var(--red)';
+}
+
+async function deleteConnector(id) {
+  await authFetch(`/api/integrations/connectors/${id}`, { method: 'DELETE' });
+  loadConnectors();
 }

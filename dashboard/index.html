@@ -301,6 +301,25 @@
                     <span id="settings-status" class="settings-status"></span>
                 </div>
             </div>
+
+            <hr style="border:none;border-top:1px solid var(--border,#2a2a3a);margin:1.25rem 0">
+            <h2 style="font-size:1.1rem">Channel Notifications</h2>
+            <p class="section-desc">Post run results into a Slack or Teams channel via an incoming-webhook URL. Outbound-only — no bot install needed.</p>
+            <div id="connectors-list" style="margin-bottom:0.75rem"></div>
+            <div class="settings-form" style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center">
+                <select id="conn-platform" class="settings-select" style="width:auto">
+                    <option value="slack">Slack</option>
+                    <option value="teams">Teams</option>
+                </select>
+                <input type="text" id="conn-url" class="replay-url-input" placeholder="https://hooks.slack.com/services/… or Teams workflow URL" style="flex:1;min-width:220px">
+                <select id="conn-notify-on" class="settings-select" style="width:auto">
+                    <option value="failed">On failure</option>
+                    <option value="red_verdict">Failure or red verdict</option>
+                    <option value="all">Every run</option>
+                </select>
+                <button class="btn btn-primary btn-sm" onclick="addConnector()">Add</button>
+                <span id="connector-status" class="settings-status"></span>
+            </div>
         </div>
     </div>
 

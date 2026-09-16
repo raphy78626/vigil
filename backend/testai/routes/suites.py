@@ -357,6 +357,15 @@ async def run_suite(suite_id: str):
             yield f"data: {json.dumps({'type': 'member_done', 'index': i, 'member_id': m['id'], 'run_id': run_id, **result})}\n\n"
 
         passed_count = sum(1 for r in results if r["passed"])
+        # One digest per suite run — never a message per member
+        try:
+            loop = asyncio.get_event_loop()
+            await loop.run_in_executor(None, lambda: state.notifier.notify_suite(
+                suite_name=suite["name"], total=len(results),
+                passed=passed_count, failed=len(results) - passed_count,
+            ))
+        except Exception as e:
+            print(f"[warn] suite notify failed: {e}", file=sys.stderr)
         yield f"data: {json.dumps({'type': 'suite_done', 'suite': suite['name'], 'total': len(results), 'passed': passed_count, 'failed': len(results) - passed_count})}\n\n"
 
     return StreamingResponse(_stream(), media_type="text/event-stream")
