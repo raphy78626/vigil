@@ -28,12 +28,13 @@ const state = {
 // Event handling is gated on this promise so the first events after a cold start don't
 // bypass an allowlist that hasn't been loaded yet.
 const _stateReady = new Promise((resolve) => {
-  chrome.storage.local.get(['enabled', 'allowlistedDomains', 'backendUrl', 'ingestToken'], (result) => {
+  chrome.storage.local.get(['enabled', 'allowlistedDomains', 'backendUrl', 'ingestToken', 'lastFlushAt'], (result) => {
     // Only apply stored values that have explicitly been set by the user.
     if (result.enabled !== undefined) state.enabled = result.enabled;
     if (result.allowlistedDomains !== undefined) state.allowlistedDomains = result.allowlistedDomains;
     if (result.backendUrl !== undefined) state.backendUrl = result.backendUrl;
     if (result.ingestToken !== undefined) state.ingestToken = result.ingestToken;
+    if (result.lastFlushAt !== undefined) state.lastFlushAt = result.lastFlushAt;
     resolve();
   });
 });
@@ -283,6 +284,8 @@ async function flushToBackend() {
     if (resp.ok) {
       await clearAllEvents();
       state.eventsToday = 0;
+      state.lastFlushAt = Date.now();
+      chrome.storage.local.set({ lastFlushAt: state.lastFlushAt });
       chrome.action.setBadgeText({ text: '0' });
       return { ok: true, count: events.length };
     }

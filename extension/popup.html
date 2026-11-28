@@ -86,6 +86,9 @@
   .btn-outline:hover:not(:disabled) { background: var(--sunk); border-color: var(--line-2); }
   .btn-danger { background: var(--surface); border-color: var(--line-2); color: var(--fail); }
   .btn-danger:hover:not(:disabled) { background: var(--fail-soft); border-color: var(--fail); }
+  /* Secondary control: one primary action per screen (Flush). */
+  .btn-ghost { background: transparent; border-color: var(--line-2); color: var(--ink-2); }
+  .btn-ghost:hover:not(:disabled) { background: var(--sunk); color: var(--ink); }
 
   /* Stats */
   .stats {
@@ -116,6 +119,7 @@
     transition: border-color 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
   }
   .input-row::placeholder { color: var(--ink-3); }
+  .field-help { margin: -6px 0 10px; color: var(--ink-3); font-size: 11px; }
   .input-row:hover { border-color: var(--line-2); }
   .input-row:focus {
     outline: none; border-color: var(--signal);
@@ -156,7 +160,7 @@
       <span class="dot" id="dot"></span>
       <span class="status-text" id="status-text">Loading…</span>
     </div>
-    <button class="btn btn-primary" id="toggle-btn">Pause</button>
+    <button class="btn btn-ghost" id="toggle-btn">Pause</button>
   </div>
 
   <div class="stats">
@@ -166,7 +170,7 @@
     </div>
     <div class="stat-card">
       <div class="stat-value" id="session-id">—</div>
-      <div class="stat-label">Session</div>
+      <div class="stat-label">Last flush</div>
     </div>
     <div class="stat-card">
       <div class="stat-value" id="uptime">0m</div>
@@ -174,8 +178,9 @@
     </div>
   </div>
 
-  <label class="section-label" for="domain-input">Capture domains — empty captures nothing, * captures every site</label>
-  <input type="text" class="input-row" id="domain-input" placeholder="saucedemo.com, myapp.io">
+  <label class="section-label" for="domain-input">Capture on these domains</label>
+  <input type="text" class="input-row" id="domain-input" placeholder="saucedemo.com, myapp.io" aria-describedby="domain-help">
+  <p class="field-help" id="domain-help">Empty captures nothing. * captures every site.</p>
 
   <label class="section-label" for="backend-input">Backend URL — where flushes land</label>
   <input type="text" class="input-row" id="backend-input" placeholder="http://localhost:8000">

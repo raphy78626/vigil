@@ -2,7 +2,9 @@ function updateUI(s) {
   document.getElementById('dot').className = `dot ${s.enabled ? 'on' : 'off'}`;
   document.getElementById('status-text').textContent = s.enabled ? 'Capturing' : 'Paused';
   document.getElementById('event-count').textContent = s.eventsToday || 0;
-  document.getElementById('session-id').textContent = (s.sessionId || '').slice(0, 6);
+  document.getElementById('session-id').textContent = s.lastFlushAt
+    ? new Date(s.lastFlushAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : '—';
 
   const mins = Math.floor((Date.now() - (s.startedAt || Date.now())) / 60000);
   document.getElementById('uptime').textContent = mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h${mins % 60}m`;

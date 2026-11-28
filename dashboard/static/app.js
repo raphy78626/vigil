@@ -83,14 +83,20 @@ async function init() {
 }
 
 // --- Stats ---
+// Top bar answers "what needs me?": how much was captured, what waits for a
+// reviewer, and whether replays pass.
 async function loadStats() {
-  const stats = await fetchJSON('/api/coverage');
+  const [stats, review, runs] = await Promise.all([
+    fetchJSON('/api/coverage'), fetchJSON('/api/reviews/stats'), fetchJSON('/api/runs/stats'),
+  ]);
   if (!stats) return;
+  const pending = review && review.by_status && review.by_status.pending_review
+    ? review.by_status.pending_review.count : 0;
+  const passed = runs && runs.total_runs ? `${runs.total_passed}/${runs.total_runs}` : '—';
   document.getElementById('stats').innerHTML = `
     <div class="stat"><div class="stat-value">${stats.total_journeys}</div><div class="stat-label">Journeys</div></div>
-    <div class="stat"><div class="stat-value">${stats.unique_domains}</div><div class="stat-label">Domains</div></div>
-    <div class="stat"><div class="stat-value">${stats.unique_features}</div><div class="stat-label">Features</div></div>
-    <div class="stat"><div class="stat-value">${stats.avg_confidence ? (stats.avg_confidence * 100).toFixed(0) + '%' : '—'}</div><div class="stat-label">Confidence</div></div>
+    <a class="stat" href="#review"><div class="stat-value">${pending}</div><div class="stat-label">To review</div></a>
+    <a class="stat" href="#runs"><div class="stat-value">${passed}</div><div class="stat-label">Runs passed</div></a>
   `;
 }
 
@@ -110,6 +116,16 @@ async function loadDomains() {
 
 // --- Journeys ---
 let _knownJourneyIds = new Set();
+
+/** "just now" / "12m ago" / "3h ago" / "28 Nov" — absolute time goes in a tooltip. */
+function relTime(iso) {
+  if (!iso) return '';
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
 
 async function loadJourneys(domain, highlightNew = false) {
   const url = domain ? `/api/journeys?domain=${encodeURIComponent(domain)}` : '/api/journeys';
@@ -136,10 +152,14 @@ async function loadJourneys(domain, highlightNew = false) {
     const confClass = conf >= 0.8 ? 'high' : conf >= 0.5 ? 'medium' : 'low';
     let tags = [];
     try { tags = JSON.parse(j.tags || '[]'); } catch { tags = []; }
-    const date = j.discovered_at ? new Date(j.discovered_at).toLocaleDateString() : '';
     const isNew = freshIds.includes(j.id);
+    const area = j.domain || 'Uncategorized', feat = j.feature || 'General';
+    const abs = j.discovered_at ? new Date(j.discovered_at).toLocaleString() : '';
     return `
-      <div class="journey-card${isNew ? ' journey-new' : ''}" onclick="openJourney('${j.id}')" id="journey-${j.id}">
+      <div class="journey-card${isNew ? ' journey-new' : ''}" role="button" tabindex="0"
+           onclick="openJourney('${j.id}')"
+           onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openJourney('${j.id}')}"
+           id="journey-${j.id}">
         <div class="journey-card-header">
           <span class="journey-name">${esc(j.name)}</span>
           <div style="display:flex;gap:.4rem;align-items:center">
@@ -148,8 +168,8 @@ async function loadJourneys(domain, highlightNew = false) {
           </div>
         </div>
         <div class="journey-meta">
-          <span>${esc(j.domain || 'Uncategorized')} &rarr; ${esc(j.feature || 'General')}</span>
-          <span>${date}</span>
+          <span>${esc(area)}${feat !== area ? ' &rarr; ' + esc(feat) : ''}</span>
+          <span title="${esc(abs)}">${relTime(j.discovered_at)}</span>
         </div>
         <div class="journey-tags">${tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
       </div>`;
@@ -179,7 +199,7 @@ async function loadCoverage() {
     <div class="coverage-card">
       <div class="coverage-domain">${esc(d.domain)}</div>
       <div class="coverage-count">${d.journey_count}</div>
-      <div class="coverage-label">journeys discovered</div>
+      <div class="coverage-label">${d.journey_count === 1 ? 'journey' : 'journeys'}</div>
     </div>`).join('');
 }
 
@@ -205,6 +225,21 @@ async function openJourney(id) {
   let tags = [];
   try { tags = JSON.parse(journey.tags || '[]'); } catch { tags = []; }
 
+  // Non-actions (page-performance samples, scroll, hover) go in a collapsed group
+  // so the list reads as what the user did.
+  const TECH = new Set(['performance', 'scroll', 'hover']);
+  const isTech = s => TECH.has(s.action_type) || /^(performance|scroll|hover) on /i.test(s.description || '');
+  const mainSteps = steps.filter(s => !isTech(s));
+  const techSteps = steps.filter(isTech);
+  const stepRow = (s, n, showUrl) => `
+        <li class="step-item">
+          <span class="step-number">${n}</span>
+          <div>
+            <div class="step-desc">${esc(s.description)}</div>
+            ${s.url && showUrl ? `<div class="step-url">${esc(s.url)}</div>` : ''}
+          </div>
+        </li>`;
+
   const conf = journey.confidence || 0;
   const confClass = conf >= 0.8 ? 'high' : conf >= 0.5 ? 'medium' : 'low';
 
@@ -212,23 +247,21 @@ async function openJourney(id) {
     <header class="detail-head">
       <h2>${esc(journey.name)}</h2>
       <p class="detail-meta">
-        <span>${esc(journey.domain || 'Uncategorized')} &rarr; ${esc(journey.feature || 'General')}</span>
+        <span>${esc(journey.domain || 'Uncategorized')}${(journey.feature || 'General') !== (journey.domain || 'Uncategorized') ? ' &rarr; ' + esc(journey.feature || 'General') : ''}</span>
         <span class="confidence-badge confidence-${confClass}">${(conf * 100).toFixed(0)}%</span>
       </p>
       ${tags.length ? `<div class="detail-tags">${tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
     </header>
 
-    <h3 class="block-title">Steps <span class="detail-count">${steps.length}</span></h3>
+    <h3 class="block-title">Steps <span class="detail-count">${mainSteps.length}</span></h3>
     <ul class="step-list">
-      ${steps.map(s => `
-        <li class="step-item">
-          <span class="step-number">${s.step_order}</span>
-          <div>
-            <div class="step-desc">${esc(s.description)}</div>
-            ${s.url ? `<div class="step-url">${esc(s.url)}</div>` : ''}
-          </div>
-        </li>`).join('')}
+      ${mainSteps.map((s, i) => stepRow(s, i + 1, i === 0 || s.url !== mainSteps[i - 1].url)).join('')}
     </ul>
+    ${techSteps.length ? `
+      <details class="tech-steps">
+        <summary>${techSteps.length} technical ${techSteps.length === 1 ? 'step' : 'steps'} (performance, scroll, hover)</summary>
+        <ul class="step-list">${techSteps.map((s, i) => stepRow(s, '·', true)).join('')}</ul>
+      </details>` : ''}
     <div class="modal-actions detail-actions">
       <button class="btn btn-primary" onclick="closeModal(); openReplayModal('${id}', '${esc(journey.name)}', '${esc(_extractBaseUrl(steps))}')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2 18.5 12 8 18.8z" fill="currentColor"/></svg>
@@ -324,7 +357,9 @@ async function loadRunHistory() {
     const browserInfo = r.browser && r.browser !== 'chromium' ? ` · ${esc(r.browser)}` : '';
     const deviceInfo = r.device ? ` · ${esc(r.device)}` : '';
     return `
-      <div class="run-card ${cls}" onclick="showVerdict('${esc(r.id)}')" style="cursor:pointer" title="Click for judge verdict">
+      <div class="run-card ${cls}" role="button" tabindex="0" onclick="showVerdict('${esc(r.id)}')"
+           onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showVerdict('${esc(r.id)}')}"
+           style="cursor:pointer" title="Open the judge verdict">
         <span class="run-icon">${icon}</span>
         <div class="run-info">
           <div class="run-name">${esc(r.journey_name || '')}${verdictBadge}${healedBadge}${visionBadge}</div>
@@ -506,19 +541,19 @@ async function openReplayModal(journeyId, journeyName, baseUrl) {
 
     if (seen.size > 0) {
       const label = document.createElement('div');
-      label.className = 'replay-label';
+      label.className = 'field-label';
       label.style.marginTop = '0.75rem';
-      label.textContent = 'Test inputs (env vars)';
+      label.textContent = 'Test inputs';
       envContainer.appendChild(label);
 
       seen.forEach((defaultVal, varName) => {
         const isSecret = defaultVal === '';
         const row = document.createElement('div');
-        row.className = 'replay-env-row';
+        row.className = 'replay-env-row form-row';
         row.innerHTML = `
-          <span class="replay-env-name">${varName}</span>
+          <label class="field-label replay-env-name" for="env-${varName}"><code>${varName}</code></label>
           <input type="${isSecret ? 'password' : 'text'}"
-                 class="replay-url-input replay-env-input"
+                 class="text-input replay-env-input"
                  id="env-${varName}"
                  value="${esc(defaultVal)}"
                  data-default="${esc(defaultVal)}"
@@ -1947,6 +1982,7 @@ let _selectedReviewIds = new Set();
 let _reviewJourneyCache = {};
 
 async function loadReviewStats() {
+  loadStats(); // keep the top bar's "To review" count in step with the queue
   const stats = await fetchJSON('/api/reviews/stats');
   if (!stats) return;
   const bar = document.getElementById('review-stats-bar');
@@ -2021,7 +2057,7 @@ async function loadReviewQueue() {
             </div>
           </div>
           <div class="review-card-meta">
-            ${esc(j.domain || 'Uncategorized')} &rarr; ${esc(j.feature || 'General')} | ${stepCount} steps | ${date}
+            ${esc(j.domain || 'Uncategorized')}${(j.feature || 'General') !== (j.domain || 'Uncategorized') ? ' &rarr; ' + esc(j.feature || 'General') : ''} · ${stepCount} steps · ${date}
           </div>
         </div>
         <div class="review-card-actions">
@@ -2395,40 +2431,9 @@ function endTour() {
   document.querySelectorAll('.tour-overlay, .tour-tooltip, .tour-spotlight').forEach(el => el.remove());
 }
 
-// ═══════════════════════════════════════════════════════════
-// ANIMATED STAT COUNTERS — smooth count-up on load
-// ═══════════════════════════════════════════════════════════
-
-function animateCounters() {
-  document.querySelectorAll('.stat-value').forEach(el => {
-    const text = el.textContent.trim();
-    const isPercent = text.endsWith('%');
-    const num = parseInt(text);
-    if (isNaN(num) || num === 0) return;
-
-    const duration = 1200;
-    const start = performance.now();
-    el.textContent = isPercent ? '0%' : '0';
-
-    function tick(now) {
-      const elapsed = now - start;
-      const progress = Math.min(elapsed / duration, 1);
-      // Ease-out cubic
-      const eased = 1 - Math.pow(1 - progress, 3);
-      const current = Math.round(num * eased);
-      el.textContent = isPercent ? current + '%' : String(current);
-      if (progress < 1) requestAnimationFrame(tick);
-    }
-    requestAnimationFrame(tick);
-  });
-}
-
-// Trigger counter animation after stats load
-const _origLoadStats = loadStats;
-loadStats = async function() {
-  await _origLoadStats();
-  setTimeout(animateCounters, 100);
-};
+// Stats are not animated: they refresh after every review action, and counting
+// up from zero each time is decorative motion on an Operate surface (DESIGN.md).
+// It also mangled ratio values ("1/1" -> parseInt -> "1").
 
 // ═══════════════════════════════════════════════════════════
 // SITE AUDIT
@@ -2793,12 +2798,15 @@ function _suiteOptions() {
   return _suitesCache.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
 }
 
+let _candidateCount = 0;
+
 function renderCandidates(candidates) {
   const el = document.getElementById('suite-candidates');
+  _candidateCount = candidates.length;
   if (!candidates.length) { el.innerHTML = ''; return; }
   el.innerHTML = `
     <div style="border:1px solid var(--border,#2a2a3a);border-radius:8px;padding:0.75rem 1rem">
-      <strong style="font-size:0.85rem">Candidate inbox — green runs awaiting review</strong>
+      <strong>Green runs waiting for a suite</strong>
       ${candidates.map(c => `
         <div style="display:flex;align-items:center;gap:0.75rem;padding:0.5rem 0;border-top:1px solid var(--border,#2a2a3a);flex-wrap:wrap">
           <span style="flex:1;min-width:180px">${esc(c.journey_name || c.journey_id)}
@@ -2806,7 +2814,7 @@ function renderCandidates(candidates) {
           ${_suitesCache.length
             ? `<select id="cand-suite-${esc(c.id)}" class="btn-sm" style="padding:0.3rem">${_suiteOptions()}</select>
                <button class="btn btn-primary btn-sm" onclick="approveCandidate('${esc(c.id)}')">Approve</button>`
-            : `<button class="btn btn-primary btn-sm" onclick="createSuitePrompt()">Create a suite first</button>`}
+            : `<button class="btn btn-primary btn-sm" onclick="createSuitePrompt()">New suite</button>`}
           <button class="btn btn-outline btn-sm" onclick="rejectCandidate('${esc(c.id)}')">Reject</button>
         </div>`).join('')}
     </div>`;
@@ -2815,7 +2823,8 @@ function renderCandidates(candidates) {
 function renderSuites(suites) {
   const el = document.getElementById('suites-list');
   if (!suites.length) {
-    el.innerHTML = '<p class="empty-state">No suites yet. Clean green replay runs land in the candidate inbox automatically — approve them into a suite.</p>';
+    // With candidates waiting, the inbox above already says what to do next.
+    el.innerHTML = _candidateCount ? '' : '<p class="empty-state">No suites yet. Green replay runs arrive above, and you approve them into a suite.</p>';
     return;
   }
   el.innerHTML = suites.map(s => `

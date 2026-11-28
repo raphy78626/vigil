@@ -18,7 +18,7 @@
 
     --ink: #16181c;
     --ink-2: #4a4f57;
-    --ink-3: #6d737b;
+    --ink-3: #646a72; /* ≥4.5:1 on paper, sunk and surface (was #6d737b: 4.15 on sunk) */
     --ink-invert: #ffffff;
 
     --line: #e3e3dc;
@@ -708,20 +708,18 @@ main > .hero-section[hidden] + section {
     border-color: var(--pass);
 }
 
-.btn-reject {
-    background: var(--fail-soft);
-    border-color: color-mix(in srgb, var(--fail) 24%, transparent);
-    color: var(--fail);
+/* One visible action per row: Approve. Correct and Reject stay quiet until
+   hover, and Reject only turns red when you're about to press it. */
+.btn-reject,
+.btn-correct {
+    background: transparent;
+    border-color: transparent;
+    color: var(--ink-2);
 }
 
 .btn-reject:hover {
-    border-color: var(--fail);
-}
-
-.btn-correct {
-    background: var(--surface);
-    border-color: var(--line-2);
-    color: var(--ink-2);
+    background: var(--fail-soft);
+    color: var(--fail);
 }
 
 .btn-correct:hover {
@@ -1671,6 +1669,14 @@ input[type="range"] {
     background: var(--surface);
     border: 1px solid var(--line);
     color: var(--ink);
+}
+
+/* The greeting is guidance, not a second text field. */
+.message.bot.message-hint {
+    padding: 0;
+    background: transparent;
+    border: 0;
+    color: var(--ink-3);
 }
 
 .message.user {
@@ -3422,4 +3428,40 @@ input[type="range"] {
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
     }
+}
+
+/* Journey detail: non-action steps (performance samples, scroll, hover) */
+.tech-steps {
+    margin-top: 12px;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+}
+
+.tech-steps > summary {
+    cursor: pointer;
+    color: var(--ink-3);
+    font-size: 12.5px;
+    list-style-position: inside;
+    border-radius: var(--radius-xs);
+    transition: color 120ms var(--ease-out);
+}
+
+.tech-steps > summary:hover {
+    color: var(--ink);
+}
+
+.tech-steps[open] > summary {
+    margin-bottom: 8px;
+}
+
+/* Top-bar stats that link to their section */
+a.stat {
+    color: inherit;
+    text-decoration: none;
+    border-radius: var(--radius-xs);
+    transition: color 120ms var(--ease-out);
+}
+
+a.stat:hover .stat-label {
+    color: var(--ink);
 }

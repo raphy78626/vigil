@@ -218,13 +218,14 @@
                 <div class="section-header">
                     <div class="section-title">
                         <h2>Capture</h2>
-                        <span class="section-note">export from the extension, then import here</span>
+                        <span class="section-note">the extension flushes here directly; a JSON export works too</span>
                     </div>
                 </div>
+                <p class="section-desc">Paste the ingest token from <a href="#" onclick="openSettingsModal();return false">Settings</a> into the extension, then press <strong>Flush to backend</strong>.</p>
                 <div class="upload-row">
                     <label class="upload-label" for="file-upload">
                         <svg class="upload-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-                        <span id="file-name">Choose a JSON events file</span>
+                        <span id="file-name">Import an exported JSON file</span>
                     </label>
                     <input type="file" id="file-upload" accept=".json" hidden>
                     <button class="btn btn-primary" id="upload-btn" disabled>Process events</button>
@@ -241,11 +242,11 @@
                     </div>
                 </div>
                 <div id="chat-messages" class="chat-messages">
-                    <div class="message bot">Ask what QA covers, or search a name: “checkout”, “login”, “what did QA cover?”</div>
+                    <div class="message bot message-hint">Ask what QA covers, or search a name: “checkout”, “login”, “what did QA cover?”</div>
                 </div>
                 <form id="chat-form" class="chat-input">
                     <label class="field-label sr-only" for="chat-input">Ask about your testing</label>
-                    <input type="text" id="chat-input" placeholder="Search journeys…" autocomplete="off">
+                    <input type="text" id="chat-input" placeholder="Ask a question or type a journey name" autocomplete="off">
                     <button type="submit" class="btn btn-primary">Ask</button>
                 </form>
             </section>
@@ -292,7 +293,7 @@
 
                 <div class="settings-actions">
                     <button class="btn btn-primary" onclick="saveLLMSettings()">Save</button>
-                    <button class="btn btn-outline btn-sm" onclick="testLLMConnection()">Test connection</button>
+                    <button class="btn btn-outline" onclick="testLLMConnection()">Test connection</button>
                     <span id="settings-status" class="settings-status" role="status"></span>
                 </div>
             </div>

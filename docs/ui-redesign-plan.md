@@ -54,25 +54,31 @@ You are editing the Vigil dashboard. Follow these rules exactly.
 | Task | Title | Files | Check | Status |
 |---|---|---|---|---|
 | T0 | Text-based UI checker | `backend/scripts/ui_check.py` | — | **done** |
-| T1 | Hero becomes first-run onboarding | app.js | `--task T1` | **done (pilot)** |
-| T2 | Empty states give the real capture path | app.js | `--task T2` | **done (pilot)** |
-| T3 | Journey rows keyboard-operable | app.js, style.css | `--task T3` | todo |
-| T4 | Journey meta without repetition | app.js | grep | todo |
-| T5 | Review actions: one primary | app.js, style.css | grep | todo |
-| T6 | Top stats that answer "what needs me?" | app.js | grep | todo |
-| T7 | Suites inbox copy and duplicate empty state | app.js | grep | todo |
-| T8 | Coverage pluralisation | app.js | `--task T8` | todo |
-| T9 | Ask: hint is text, not a fake input | index.html, style.css | grep | todo |
-| T10 | Capture section leads with the extension | index.html | grep | todo |
-| T11 | Journey modal hides technical steps | app.js | grep | todo |
-| T12 | Replay test inputs use form styles | app.js | grep | todo |
-| T13 | Settings buttons share one size | index.html | grep | todo |
-| T14 | Popup: one primary action | extension/popup.html, popup.js, background.js | grep | todo |
-| T15 | Focus ring on every interactive row | style.css | `--task T3` | todo |
-| T16 | Meta text passes AA contrast | style.css | `--task T16` | todo |
-| T17 | Record the rules in DESIGN.md | DESIGN.md | read-through | todo |
+| T1 | Hero becomes first-run onboarding | app.js, style.css | `--task T1` | **done** |
+| T2 | Empty states give the real capture path | app.js | `--task T2` | **done** |
+| T3 | Journey rows keyboard-operable | app.js, style.css | `--task T3` | **done** |
+| T4 | Journey meta without repetition | app.js | grep | **done** |
+| T5 | Review actions: one primary | app.js, style.css | grep | **done** |
+| T6 | Top stats that answer "what needs me?" | app.js | grep | **done** |
+| T7 | Suites inbox copy and duplicate empty state | app.js | grep | **done** |
+| T8 | Coverage pluralisation | app.js | `--task T8` | **done** |
+| T9 | Ask: hint is text, not a fake input | index.html, style.css | grep | **done** |
+| T10 | Capture section leads with the extension | index.html | grep | **done** |
+| T11 | Journey modal hides technical steps | app.js | grep | **done** |
+| T12 | Replay test inputs use form styles | app.js | grep | **done** |
+| T13 | Settings buttons share one size | index.html | grep | **done** |
+| T14 | Popup: one primary action | extension/popup.html, popup.js, background.js | grep | **done** |
+| T15 | Focus ring on every interactive row | style.css | `--task T3` | **done** |
+| T16 | Meta text passes AA contrast | style.css | `--task T16` | **done** |
+| T17 | Record the rules in DESIGN.md | DESIGN.md | read-through | **done** |
 
-Do them in order. T3 before T15, and T16 before any screenshot review.
+All tasks were applied on 2026-11-28 (`ui_check.py`: 8/8). Notes from applying them:
+- T6 used the real stat fields (`by_status.pending_review.count`, `total_passed`/`total_runs`). It also needed the counter-animation wrapper around `loadStats` removed, because it turned `1/1` into `1`.
+- T11 also matches steps whose description starts with "performance on …", because those are stored as `click`. URLs now show only when the page changes.
+- T15: a global `:focus-visible` ring already existed, so making rows focusable (T3, plus run cards) was enough.
+- T16: the dark-mode `--ink-3` already passes (4.69:1 on sunk), so only the light value changed.
+
+The tasks stay useful as a reference for small-model edits in the same style.
 
 ---
 

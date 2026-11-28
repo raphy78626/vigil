@@ -15,7 +15,7 @@ All colour goes through tokens in `dashboard/static/style.css`. No literal colou
 | `--sunk` | `#efefe9` | wells, hover fills, code |
 | `--ink` | `#16181c` | primary text |
 | `--ink-2` | `#4a4f57` | secondary text |
-| `--ink-3` | `#6d737b` | labels, meta |
+| `--ink-3` | `#646a72` | labels, meta (≥4.5:1 on paper, sunk and surface) |
 | `--line` | `#e3e3dc` | hairline structure |
 | `--line-2` | `#d3d3ca` | input borders, hover |
 | `--signal` | `#1f43cc` | primary action, links, active nav |
@@ -39,6 +39,9 @@ Numbers that change (counts, durations, scores) use `font-variant-numeric: tabul
 - `.shell` is a 200px rail plus the main column, capped at 1320px; the rail is a sticky index of the page. Below 1120px the rail becomes a horizontal chip strip.
 - One container width, one column gap, one radius scale (4 / 6 / 10 / 14).
 - Sections are separated by 56px of air and a hairline, never by a card wrapper.
+- **Operate-first:** once data exists, the first viewport is work (journeys, review, runs). The pipeline explainer appears only as first-run onboarding, and the first visible section never carries a divider above it.
+- Top-bar stats answer "what needs me?": journeys, to review, runs passed. Each links to its section.
+- Every clickable row is keyboard-operable (`role="button"`, `tabindex="0"`, Enter/Space) and shows the global focus ring.
 
 ## Motion
 
@@ -48,5 +51,7 @@ Numbers that change (counts, durations, scores) use `font-variant-numeric: tabul
 - Everything rests under `prefers-reduced-motion: reduce`.
 
 ## Writing
+
+One primary action per row or dialog; secondary actions are quiet, and destructive ones turn red only on hover.
 
 Sentence case, plain verbs, sentence-length labels. A button says what happens ("Approve", "Run replay"), and the result keeps the same word. Empty states say what to do next. No eyebrows, no emoji as icons, no invented numbers.
