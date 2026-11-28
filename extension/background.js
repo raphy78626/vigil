@@ -9,6 +9,8 @@
  *   - Handle export / clear / toggle / allowlist
  */
 
+importScripts('redact.js'); // defines self.VigilRedact
+
 const SESSION_IDLE_MS = 30 * 60 * 1000; // 30 min → new session
 
 const state = {
@@ -19,17 +21,20 @@ const state = {
   lastEventAt: Date.now(),
   startedAt: Date.now(),
   backendUrl: 'http://127.0.0.1:8000',
+  ingestToken: '', // long-lived token from the dashboard; sent as Bearer on flush
 };
 
 // Restore persisted state on every SW cold start (MV3 SWs are terminated after ~30s idle).
 // Event handling is gated on this promise so the first events after a cold start don't
 // bypass an allowlist that hasn't been loaded yet.
 const _stateReady = new Promise((resolve) => {
-  chrome.storage.local.get(['enabled', 'allowlistedDomains', 'backendUrl'], (result) => {
+  chrome.storage.local.get(['enabled', 'allowlistedDomains', 'backendUrl', 'ingestToken', 'lastFlushAt'], (result) => {
     // Only apply stored values that have explicitly been set by the user.
     if (result.enabled !== undefined) state.enabled = result.enabled;
     if (result.allowlistedDomains !== undefined) state.allowlistedDomains = result.allowlistedDomains;
     if (result.backendUrl !== undefined) state.backendUrl = result.backendUrl;
+    if (result.ingestToken !== undefined) state.ingestToken = result.ingestToken;
+    if (result.lastFlushAt !== undefined) state.lastFlushAt = result.lastFlushAt;
     resolve();
   });
 });
@@ -52,7 +57,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       break;
 
     case 'GET_STATE':
-      sendResponse({ ...state });
+      // Wait for the cold-start restore, or the popup shows defaults instead of saved settings.
+      _stateReady.then(() => {
+        // Never hand the token back to UI code; the popup only needs to know it's set.
+        const { ingestToken, ...rest } = state;
+        sendResponse({ ...rest, hasIngestToken: !!ingestToken });
+      });
+      return true;
+
+    case 'SET_INGEST_TOKEN':
+      state.ingestToken = (message.token || '').trim();
+      chrome.storage.local.set({ ingestToken: state.ingestToken });
+      sendResponse({ ok: true });
       break;
 
     case 'TOGGLE_CAPTURE':
@@ -75,7 +91,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       break;
 
     case 'EXPORT_EVENTS':
-      exportAllEvents().then(data => sendResponse(data));
+      exportAllEvents().then(data => sendResponse(data.map(e => VigilRedact.redactEvent(e))));
       return true;
 
     case 'CLEAR_EVENTS':
@@ -150,14 +166,19 @@ function handleCapturedEvent(event, tab) {
 
     if (!event.isTopFrame && event.type === 'pageload') return;
 
-    const now = Date.now();
+    // Strictly increasing: a Fill and its Enter often arrive in the same millisecond,
+    // and the backend orders steps by timestamp, so ties would shuffle them.
+    const now = Math.max(Date.now(), (state.lastStampAt || 0) + 1);
+    state.lastStampAt = now;
     if (now - state.lastEventAt > SESSION_IDLE_MS) {
       state.sessionId = crypto.randomUUID();
       state.startedAt = now;
     }
     state.lastEventAt = now;
 
-    const enrichedEvent = {
+    // Privacy boundary: everything stored (and later flushed) passes through
+    // redactEvent here, including fields this worker adds itself (tab.title).
+    const enrichedEvent = VigilRedact.redactEvent({
       ...event,
       id: crypto.randomUUID(),
       timestamp: now,
@@ -166,7 +187,7 @@ function handleCapturedEvent(event, tab) {
       sessionId: state.sessionId,
       pageTitle: tab?.title ?? event.pageTitle ?? '',
       domain: url.hostname,
-    };
+    });
 
     storeEvent(enrichedEvent);
     state.eventsToday++;
@@ -237,19 +258,34 @@ async function flushToBackend() {
     return { ok: false, error: 'No backend URL configured' };
   }
 
-  const events = await exportAllEvents();
-  if (!events.length) return { ok: true, count: 0 };
+  const stored = await exportAllEvents();
+  if (!stored.length) return { ok: true, count: 0 };
+  // Re-apply on the way out so events stored by an older extension version
+  // (before redaction existed) never leave the browser unredacted.
+  const events = stored.map(e => VigilRedact.redactEvent(e));
+
+  if (!state.ingestToken) {
+    return { ok: false, error: 'No ingest token — copy it from the dashboard (Settings) into this popup' };
+  }
 
   try {
     const resp = await fetch(`${state.backendUrl}/api/ingest`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${state.ingestToken}`,
+      },
       body: JSON.stringify({ events }),
     });
+    if (resp.status === 401) {
+      return { ok: false, error: 'Backend rejected the ingest token (401) — paste the current one from the dashboard' };
+    }
 
     if (resp.ok) {
       await clearAllEvents();
       state.eventsToday = 0;
+      state.lastFlushAt = Date.now();
+      chrome.storage.local.set({ lastFlushAt: state.lastFlushAt });
       chrome.action.setBadgeText({ text: '0' });
       return { ok: true, count: events.length };
     }

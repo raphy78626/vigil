@@ -264,3 +264,39 @@ class TestPlaywrightExporter:
         ])
         code = self.exp.export(j)
         assert "Premium Plan" in code
+
+
+def test_repeated_committed_entries_are_not_retries():
+    """Regression (found recording the TodoMVC demo): click → fill → Enter, three
+    times, must export all three entries in order — not one click, Enter ×3, one fill."""
+    from testai.export.playwright import _dedup_steps
+
+    url = "https://todomvc.com/examples/react/dist/"
+    field = {"css": ".new-todo", "testId": "text-input", "placeholder": "What needs to be done?"}
+    steps, n = [_make_step(1, "navigate", "Navigate to /examples/react/dist/", url)], 1
+    for item in ("Buy groceries", "Book dentist", "Ship release notes"):
+        steps.append(_make_step(n := n + 1, "click", "Click [New Todo Input]", url, dict(field)))
+        steps.append(_make_step(n := n + 1, "fill_form", "Fill What needs to be done?", url, dict(field, value=item)))
+        steps.append(_make_step(n := n + 1, "keypress", "Press Enter", url, {"key": "Enter"}))
+
+    kept = _dedup_steps(steps)
+    kinds = [s.action_type for s in kept if s.action_type in ("fill_form", "keypress")]
+    assert kinds == ["fill_form", "keypress"] * 3, [s.description for s in kept]
+    assert [s.selectors.get("value") for s in kept if s.action_type == "fill_form"] == [
+        "Buy groceries", "Book dentist", "Ship release notes"]
+
+
+def test_typo_retry_before_commit_is_still_dropped():
+    from testai.export.playwright import _dedup_steps
+
+    url = "https://app.example.com/login"
+    pw = {"css": "#password", "name": "password"}
+    steps = [
+        _make_step(1, "navigate", "Navigate to /login", url),
+        _make_step(2, "fill_form", "Fill password", url, dict(pw, value="wrong")),
+        _make_step(3, "fill_form", "Fill email", url, {"css": "#email", "value": "x"}),
+        _make_step(4, "fill_form", "Fill password", url, dict(pw, value="right")),
+        _make_step(5, "submit", "Submit", url, {"css": "form"}),
+    ]
+    fills = [s.selectors.get("value") for s in _dedup_steps(steps) if s.action_type == "fill_form" and s.selectors.get("css") == "#password"]
+    assert fills == ["right"]

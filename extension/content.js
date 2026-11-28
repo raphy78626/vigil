@@ -58,20 +58,36 @@
   /* PII redaction                                                       */
   /* ------------------------------------------------------------------ */
 
-  const PII_PATTERNS = [
-    [/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g, '[EMAIL]'],
-    [/\b\d{3}[-.]?\d{3}[-.]?\d{4}\b/g, '[PHONE]'],
-    [/\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/g, '[CARD]'],
-    [/\b\d{3}[-]?\d{2}[-]?\d{4}\b/g, '[SSN]'],
-  ];
+  // Rules live in redact.js (loaded first by the manifest). Without them we
+  // capture nothing rather than capture unredacted data.
+  const _R = globalThis.VigilRedact;
+  if (!_R) {
+    console.warn('[Vigil] redact.js missing — capture disabled on this page');
+    return;
+  }
+  const redactPII = _R.redactText;
+  const MASKED = '[MASKED]';
+  const REDACTED = '[REDACTED]';
 
-  function redactPII(value) {
-    if (!value) return value;
-    let r = value;
-    for (const [pattern, replacement] of PII_PATTERNS) {
-      r = r.replace(pattern, replacement);
-    }
-    return r;
+  /** The element the user actually interacted with, even inside open shadow roots. */
+  function realTarget(e) {
+    try {
+      const path = e.composedPath ? e.composedPath() : null;
+      if (path && path.length && path[0] && path[0].nodeType === Node.ELEMENT_NODE) return path[0];
+    } catch (_) {}
+    return e.target;
+  }
+
+  const _NATIVE_VALUE_TAGS = new Set(['input', 'textarea', 'select']);
+
+  /** Typed value, or a placeholder when the field is (or might be) sensitive. */
+  function safeValue(el, raw) {
+    if (raw === undefined || raw === null) return null;
+    const tag = (el.tagName || '').toLowerCase();
+    // Custom elements / closed shadow roots: we can't see the real input type, so fail closed.
+    if (!_NATIVE_VALUE_TAGS.has(tag)) return REDACTED;
+    if (_R.isSensitiveField(el)) return REDACTED;
+    return redactPII(String(raw).slice(0, 200));
   }
 
   /* ------------------------------------------------------------------ */
@@ -279,6 +295,44 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Visible text, nth-of-type and sibling context (used by exporters)   */
+  /* ------------------------------------------------------------------ */
+
+  function getVisibleText(el) {
+    if (!el) return null;
+    try {
+      const t = (el.innerText || '').trim();
+      return t ? t.slice(0, 200) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function getNthOfType(el) {
+    if (!el || !el.parentElement) return null;
+    const tag = el.tagName;
+    const siblings = Array.from(el.parentElement.children).filter(c => c.tagName === tag);
+    if (siblings.length <= 1) return null;
+    return { index: siblings.indexOf(el), total: siblings.length };
+  }
+
+  function getSiblingContext(el) {
+    if (!el || !el.parentElement) return null;
+    const ctx = {};
+    const prev = el.previousElementSibling;
+    const next = el.nextElementSibling;
+    if (prev && !_R.isMasked(prev)) {
+      const t = (prev.innerText || '').trim();
+      if (t && t.length <= 80) ctx.prevText = t;
+    }
+    if (next && !_R.isMasked(next)) {
+      const t = (next.innerText || '').trim();
+      if (t && t.length <= 80) ctx.nextText = t;
+    }
+    return Object.keys(ctx).length > 0 ? ctx : null;
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Image context for thumbnail clicks                                  */
   /* ------------------------------------------------------------------ */
 
@@ -320,12 +374,13 @@
     const dataAttrs = getDataAttributes(el);
     const imgCtx = getImageContext(el);
 
-    return {
+    const info = {
       tagName: tag,
       selectors: {
         css: getUniqueSelector(el),
         text: directText || fullText || null,
         fullText: fullText || null,
+        visibleText: getVisibleText(el),
         ariaLabel: el.getAttribute('aria-label') || null,
         ariaDescribedBy: el.getAttribute('aria-describedby') || null,
         testId: tid ? tid.id : null,
@@ -339,11 +394,28 @@
         title: el.getAttribute('title') || null,
         href: href,
         dataAttributes: dataAttrs,
+        nthOfType: getNthOfType(el),
+        siblingContext: getSiblingContext(el),
       },
       inputType,
       value: null,
       image: imgCtx,
     };
+
+    // Inside a [data-vigil-mask] region: keep structure (tag, test ids, role)
+    // for replay, drop everything that carries page content.
+    if (_R.isMasked(el)) {
+      const s = info.selectors;
+      for (const k of ['text', 'fullText', 'visibleText', 'ariaLabel', 'label', 'title', 'placeholder']) {
+        if (s[k]) s[k] = MASKED;
+      }
+      s.siblingContext = null;
+      s.dataAttributes = null;
+      if (s.href) s.href = MASKED;
+      if (info.image) info.image = { src: MASKED, alt: null, width: info.image.width, height: info.image.height };
+      if (/aria-label=/.test(s.css)) s.css = tag;
+    }
+    return info;
   }
 
   /* ------------------------------------------------------------------ */
@@ -352,19 +424,19 @@
 
   function send(type, detail) {
     try {
-      chrome.runtime.sendMessage({
-        type: 'CAPTURED_EVENT',
-        payload: {
-          type,
-          url: window.location.href,
-          pageTitle: document.title,
-          timestamp: Date.now(),
-          isTopFrame: _isTopFrame,
-          viewport: { width: window.innerWidth, height: window.innerHeight },
-          scrollPosition: { x: window.scrollX, y: window.scrollY },
-          ...detail,
-        },
+      // Privacy boundary #1: nothing leaves the page without this pass.
+      // (The service worker re-applies it before storing/flushing.)
+      const payload = _R.redactEvent({
+        type,
+        url: window.location.href,
+        pageTitle: document.title,
+        timestamp: Date.now(),
+        isTopFrame: _isTopFrame,
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        scrollPosition: { x: window.scrollX, y: window.scrollY },
+        ...detail,
       });
+      chrome.runtime.sendMessage({ type: 'CAPTURED_EVENT', payload });
     } catch (_) {
       // Extension context invalidated
     }
@@ -455,31 +527,49 @@
   /* INPUT — debounced (800ms to capture full typed value)               */
   /* ------------------------------------------------------------------ */
 
+  // Typing is debounced so a word is one step, not one per keystroke. The pending
+  // value is flushed early whenever the user moves on (Enter, Tab, blur, submit,
+  // another field). Without that, "type + Enter" was recorded as Enter-then-Fill,
+  // and the value was read after the app had already cleared the field.
   let inputTimer = null;
-  document.addEventListener('input', (e) => {
-    const target = e.target;
-    if (!target || target.value === undefined) return;
+  let pendingInput = null;
 
+  function flushInput() {
     clearTimeout(inputTimer);
-    inputTimer = setTimeout(() => {
-      const info = getElementInfo(target);
-      if (!info) return;
+    if (!pendingInput) return;
+    const target = pendingInput;
+    pendingInput = null;
+    const info = getElementInfo(target);
+    if (!info) return;
+    info.value = safeValue(target, target.value);
+    send('input', { element: info });
+  }
 
-      if (target.type === 'password') {
-        info.value = '[REDACTED]';
-      } else {
-        info.value = redactPII(target.value.slice(0, 200));
-      }
-      send('input', { element: info });
-    }, 800);
+  document.addEventListener('input', (e) => {
+    const target = realTarget(e);
+    if (!target || target.value === undefined) return;
+    // Checkboxes, radios and selects also fire 'input'; the 'change' handler records
+    // them as select/toggle steps. Recording them here too produced "Fill <checkbox>"
+    // steps that replays can't execute.
+    const _t = (target.type || '').toLowerCase();
+    if (_t === 'checkbox' || _t === 'radio' || (target.tagName || '').toLowerCase() === 'select') return;
+
+    if (pendingInput && pendingInput !== target) flushInput();
+    pendingInput = target;
+    clearTimeout(inputTimer);
+    inputTimer = setTimeout(flushInput, 800);
   }, true);
+
+  // Capture phase on document runs before the page's own handlers, so the value is
+  // read before an Enter handler clears the field.
+  document.addEventListener('focusout', flushInput, true);
 
   /* ------------------------------------------------------------------ */
   /* CHANGE — select, checkbox, radio                                    */
   /* ------------------------------------------------------------------ */
 
   document.addEventListener('change', (e) => {
-    const target = e.target;
+    const target = realTarget(e);
     if (!target) return;
 
     const tag = (target.tagName || '').toLowerCase();
@@ -489,7 +579,7 @@
     if (!info) return;
 
     if (tag === 'select') {
-      info.value = target.options[target.selectedIndex]?.text || target.value;
+      info.value = safeValue(target, target.options[target.selectedIndex]?.text || target.value);
     } else if (target.type === 'checkbox' || target.type === 'radio') {
       info.value = String(target.checked);
     }
@@ -504,6 +594,7 @@
   document.addEventListener('submit', (e) => {
     const target = e.target;
     if (!target) return;
+    flushInput();
     send('submit', { element: getElementInfo(target) });
   }, true);
 
@@ -645,11 +736,20 @@
 
   document.addEventListener('keydown', (e) => {
     if (['Control', 'Meta', 'Alt', 'Shift'].includes(e.key)) return;
+    if (e.key === 'Enter' || e.key === 'Tab') flushInput(); // record the typed value first
 
     const hasModifier = e.ctrlKey || e.metaKey || e.altKey;
     const isActionKey = _ACTION_KEYS.has(e.key);
 
     if (!hasModifier && !isActionKey) return;
+
+    // Inside a text field, Space/Backspace/arrows are part of typing (already in the
+    // recorded value), not steps of their own. Keep only keys that act on the form.
+    const _kt = e.target;
+    const _ktype = ((_kt && _kt.type) || '').toLowerCase();
+    const _editable = _kt && (_kt.isContentEditable || _kt.tagName === 'TEXTAREA' ||
+      (_kt.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file'].includes(_ktype)));
+    if (_editable && !hasModifier && !['Enter', 'Tab', 'Escape'].includes(e.key)) return;
 
     const modifiers = [];
     if (e.ctrlKey) modifiers.push('Ctrl');
@@ -712,6 +812,13 @@
 
   document.addEventListener('copy', (e) => {
     const sel = window.getSelection();
+    const anchor = sel && sel.anchorNode
+      ? (sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement)
+      : null;
+    if (anchor && (_R.isMasked(anchor) || _R.isSensitiveField(anchor))) {
+      send('copy', { selectedText: MASKED });
+      return;
+    }
     const selectedText = sel ? sel.toString().trim().slice(0, 200) : null;
     send('copy', {
       selectedText: selectedText ? redactPII(selectedText) : null,
@@ -846,7 +953,7 @@
         .sort((a, b) => b.duration - a.duration)
         .slice(0, 5)
         .map(r => ({
-          name: r.name.slice(-80),
+          name: _R.redactUrl(r.name).slice(-80),
           duration_ms: Math.round(r.duration),
           size_kb: Math.round((r.transferSize || 0) / 1024),
         }));

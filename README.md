@@ -119,8 +119,15 @@ The web dashboard at `http://127.0.0.1:8000` shows captured journeys, lets you a
 ## Privacy & security
 
 - **Local-first** — all data stays on your machine (SQLite + IndexedDB). No cloud required.
-- **Input redaction** — passwords, emails, phone numbers, card numbers → `[REDACTED]` at capture time. URLs and page titles are stored unredacted; server-side URL redaction is [planned](docs/PILOT_PLAN.md).
-- **LLM** — Ollama (local) is the default. Cloud providers (OpenAI, Anthropic, Google) are opt-in. When enabled, event summaries including URLs and page titles are sent; raw values are not.
+- **Redaction before anything leaves the page** — one rule set ([`extension/redact.js`](extension/redact.js)) runs in the content script and again in the service worker before events are stored or flushed:
+  - *Fields* — password, hidden, `autocomplete="cc-*" / one-time-code / *-password"`, and fields whose name/id/label looks like card, CVC, SSN, OTP, PIN, token, IBAN, date of birth → `[REDACTED]`. Custom elements whose real input type can't be seen (closed shadow roots) are redacted too.
+  - *Free text everywhere* (page title, element text, labels, `data-*` values, other typed values) — emails, Luhn-valid card numbers, SSNs, phone numbers, JWTs, bearer tokens and common API-key formats are replaced with placeholders.
+  - *URLs* (page URL, hrefs, referrer, navigation, image src) — values of sensitive query/fragment params (`token`, `email`, `session_id`, `access_token`, `code`, …) → `[REDACTED]`; opaque path tokens → `[TOKEN]`; `user:pass@` stripped.
+  - *Mask a region* — add `data-vigil-mask` (or `.vigil-mask`, `data-private`, `data-sensitive`) to any element; text and values inside it are never captured.
+- **Server-side redaction** — the backend re-applies the same rules ([`testai/privacy/redact.py`](backend/testai/privacy/redact.py)) on every ingest path, so older extension builds and uploaded files are covered too. Typed values are never copied into step descriptions.
+- **Verified at the boundary** — [`backend/tests/test_extension_privacy_e2e.py`](backend/tests/test_extension_privacy_e2e.py) loads the real extension, types seeded secrets into a test page, and asserts none appear in the HTTP body sent to the backend.
+- **Limits** — pattern-based: a name or address in plain page text is not detected unless you mark the region with `data-vigil-mask`. iframes are not captured.
+- **LLM** — Ollama (local) is the default. Cloud providers (OpenAI, Anthropic, Google) are opt-in. When enabled, redacted event summaries (URLs, page titles, element text) are sent; typed values are not.
 - **Auth** — Bearer token auth on all API endpoints. Secret loaded from `VIGIL_SECRET_KEY` env or auto-generated into `~/.vigil/secret` (0600).
 - **Allowlist** — empty allowlist captures nothing (fail-closed).
 - **No telemetry** — zero phone-home.

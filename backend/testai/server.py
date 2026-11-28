@@ -75,6 +75,9 @@ _auth_dep = [Depends(require_auth)]
 
 # Public routes — no auth required (login, register)
 app.include_router(misc.public_router)
+# Extension endpoints (/api/ingest, /ws/events) — authenticate with the ingest token
+# or a user token inside each route, so no router-level user auth here.
+app.include_router(ingest.token_router)
 
 # All other routers require a valid Bearer token
 app.include_router(misc.router, dependencies=_auth_dep)

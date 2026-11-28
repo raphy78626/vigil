@@ -83,14 +83,20 @@ async function init() {
 }
 
 // --- Stats ---
+// Top bar answers "what needs me?": how much was captured, what waits for a
+// reviewer, and whether replays pass.
 async function loadStats() {
-  const stats = await fetchJSON('/api/coverage');
+  const [stats, review, runs] = await Promise.all([
+    fetchJSON('/api/coverage'), fetchJSON('/api/reviews/stats'), fetchJSON('/api/runs/stats'),
+  ]);
   if (!stats) return;
+  const pending = review && review.by_status && review.by_status.pending_review
+    ? review.by_status.pending_review.count : 0;
+  const passed = runs && runs.total_runs ? `${runs.total_passed}/${runs.total_runs}` : '—';
   document.getElementById('stats').innerHTML = `
     <div class="stat"><div class="stat-value">${stats.total_journeys}</div><div class="stat-label">Journeys</div></div>
-    <div class="stat"><div class="stat-value">${stats.unique_domains}</div><div class="stat-label">Domains</div></div>
-    <div class="stat"><div class="stat-value">${stats.unique_features}</div><div class="stat-label">Features</div></div>
-    <div class="stat"><div class="stat-value">${stats.avg_confidence ? (stats.avg_confidence * 100).toFixed(0) + '%' : '—'}</div><div class="stat-label">Confidence</div></div>
+    <a class="stat" href="#review"><div class="stat-value">${pending}</div><div class="stat-label">To review</div></a>
+    <a class="stat" href="#runs"><div class="stat-value">${passed}</div><div class="stat-label">Runs passed</div></a>
   `;
 }
 
@@ -111,13 +117,30 @@ async function loadDomains() {
 // --- Journeys ---
 let _knownJourneyIds = new Set();
 
+/** "just now" / "12m ago" / "3h ago" / "28 Nov" — absolute time goes in a tooltip. */
+function relTime(iso) {
+  if (!iso) return '';
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
 async function loadJourneys(domain, highlightNew = false) {
   const url = domain ? `/api/journeys?domain=${encodeURIComponent(domain)}` : '/api/journeys';
   const journeys = await fetchJSON(url);
   const container = document.getElementById('journeys-list');
 
+  // Operate-first: the pipeline explainer is first-run onboarding only.
+  // Only an unfiltered load decides, so a domain filter never brings it back.
+  if (!domain) {
+    const hero = document.querySelector('.hero-section');
+    if (hero) hero.hidden = !!(journeys && journeys.length);
+  }
+
   if (!journeys || !journeys.length) {
-    container.innerHTML = '<p class="empty-state">No journeys discovered yet.<br>Upload captured events or run: <code>python -m testai.demo</code></p>';
+    container.innerHTML = '<p class="empty-state">Nothing captured yet. In the Vigil extension, add your app\'s domain, paste the ingest token from <a href="#" onclick="openSettingsModal();return false">Settings</a>, browse for a few minutes, then press <strong>Flush to backend</strong>.</p>';
     return;
   }
 
@@ -129,10 +152,14 @@ async function loadJourneys(domain, highlightNew = false) {
     const confClass = conf >= 0.8 ? 'high' : conf >= 0.5 ? 'medium' : 'low';
     let tags = [];
     try { tags = JSON.parse(j.tags || '[]'); } catch { tags = []; }
-    const date = j.discovered_at ? new Date(j.discovered_at).toLocaleDateString() : '';
     const isNew = freshIds.includes(j.id);
+    const area = j.domain || 'Uncategorized', feat = j.feature || 'General';
+    const abs = j.discovered_at ? new Date(j.discovered_at).toLocaleString() : '';
     return `
-      <div class="journey-card${isNew ? ' journey-new' : ''}" onclick="openJourney('${j.id}')" id="journey-${j.id}">
+      <div class="journey-card${isNew ? ' journey-new' : ''}" role="button" tabindex="0"
+           onclick="openJourney('${j.id}')"
+           onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openJourney('${j.id}')}"
+           id="journey-${j.id}">
         <div class="journey-card-header">
           <span class="journey-name">${esc(j.name)}</span>
           <div style="display:flex;gap:.4rem;align-items:center">
@@ -141,8 +168,8 @@ async function loadJourneys(domain, highlightNew = false) {
           </div>
         </div>
         <div class="journey-meta">
-          <span>${esc(j.domain || 'Uncategorized')} &rarr; ${esc(j.feature || 'General')}</span>
-          <span>${date}</span>
+          <span>${esc(area)}${feat !== area ? ' &rarr; ' + esc(feat) : ''}</span>
+          <span title="${esc(abs)}">${relTime(j.discovered_at)}</span>
         </div>
         <div class="journey-tags">${tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
       </div>`;
@@ -172,7 +199,7 @@ async function loadCoverage() {
     <div class="coverage-card">
       <div class="coverage-domain">${esc(d.domain)}</div>
       <div class="coverage-count">${d.journey_count}</div>
-      <div class="coverage-label">journeys discovered</div>
+      <div class="coverage-label">${d.journey_count === 1 ? 'journey' : 'journeys'}</div>
     </div>`).join('');
 }
 
@@ -198,34 +225,72 @@ async function openJourney(id) {
   let tags = [];
   try { tags = JSON.parse(journey.tags || '[]'); } catch { tags = []; }
 
-  document.getElementById('modal-body').innerHTML = `
-    <h2>${esc(journey.name)}</h2>
-    <div class="journey-meta" style="margin:.6rem 0">
-      <span>${esc(journey.domain || '')} &rarr; ${esc(journey.feature || '')}</span>
-      <span>Confidence: ${((journey.confidence || 0) * 100).toFixed(0)}%</span>
-    </div>
-    <div class="journey-tags" style="margin-bottom:1rem">
-      ${tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}
-    </div>
-    <h3 style="margin-bottom:.4rem;font-size:.9rem">Steps (${steps.length})</h3>
-    <ul class="step-list">
-      ${steps.map(s => `
+  // Non-actions (page-performance samples, scroll, hover) go in a collapsed group
+  // so the list reads as what the user did.
+  const TECH = new Set(['performance', 'scroll', 'hover']);
+  const isTech = s => TECH.has(s.action_type) || /^(performance|scroll|hover) on /i.test(s.description || '');
+  const mainSteps = steps.filter(s => !isTech(s));
+  const techSteps = steps.filter(isTech);
+  const stepRow = (s, n, showUrl) => `
         <li class="step-item">
-          <span class="step-number">${s.step_order}</span>
+          <span class="step-number">${n}</span>
           <div>
             <div class="step-desc">${esc(s.description)}</div>
-            ${s.url ? `<div class="step-url">${esc(s.url)}</div>` : ''}
+            ${s.url && showUrl ? `<div class="step-url">${esc(s.url)}</div>` : ''}
           </div>
-        </li>`).join('')}
+        </li>`;
+
+  const conf = journey.confidence || 0;
+  const confClass = conf >= 0.8 ? 'high' : conf >= 0.5 ? 'medium' : 'low';
+
+  document.getElementById('modal-body').innerHTML = `
+    <header class="detail-head">
+      <h2>${esc(journey.name)}</h2>
+      <p class="detail-meta">
+        <span>${esc(journey.domain || 'Uncategorized')}${(journey.feature || 'General') !== (journey.domain || 'Uncategorized') ? ' &rarr; ' + esc(journey.feature || 'General') : ''}</span>
+        <span class="confidence-badge confidence-${confClass}">${(conf * 100).toFixed(0)}%</span>
+      </p>
+      ${tags.length ? `<div class="detail-tags">${tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
+    </header>
+
+    <h3 class="block-title">Steps <span class="detail-count">${mainSteps.length}</span></h3>
+    <ul class="step-list">
+      ${mainSteps.map((s, i) => stepRow(s, i + 1, i === 0 || s.url !== mainSteps[i - 1].url)).join('')}
     </ul>
-    <div class="modal-actions">
-      <button class="btn btn-primary" onclick="closeModal(); openReplayModal('${id}', '${esc(journey.name)}', '${esc(_extractBaseUrl(steps))}')">▶ Replay</button>
-      <button class="btn btn-explore" onclick="closeModal(); openExploreModal('${id}', '${esc(journey.name)}', '${esc(_extractBaseUrl(steps))}')">&#128270; Explore</button>
-      <button class="btn btn-outline" onclick="expandJourney('${id}')">&#127793; Discover Related Flows</button>
-      <button class="btn btn-outline" onclick="openPerfTab('${id}')">&#9202; Performance</button>
-      <button class="btn btn-outline" onclick="generateAssertions('${id}')">&#10003; Assertions</button>
-      <button class="btn btn-outline" onclick="exportPlaywright('${id}')">↓ Playwright</button>
-      <button class="btn btn-outline" onclick="exportCypress('${id}')">↓ Cypress</button>
+    ${techSteps.length ? `
+      <details class="tech-steps">
+        <summary>${techSteps.length} technical ${techSteps.length === 1 ? 'step' : 'steps'} (performance, scroll, hover)</summary>
+        <ul class="step-list">${techSteps.map((s, i) => stepRow(s, '·', true)).join('')}</ul>
+      </details>` : ''}
+    <div class="modal-actions detail-actions">
+      <button class="btn btn-primary" onclick="closeModal(); openReplayModal('${id}', '${esc(journey.name)}', '${esc(_extractBaseUrl(steps))}')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2 18.5 12 8 18.8z" fill="currentColor"/></svg>
+        Replay
+      </button>
+      <button class="btn btn-explore" onclick="closeModal(); openExploreModal('${id}', '${esc(journey.name)}', '${esc(_extractBaseUrl(steps))}')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M15.2 8.8 13 13l-4.2 2.2L11 11z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        Explore
+      </button>
+      <button class="btn btn-outline" onclick="expandJourney('${id}')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="18" cy="6" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="18" cy="18" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8.4 11.2 15.7 6.8M8.4 12.8l7.3 4.4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+        Related flows
+      </button>
+      <button class="btn btn-outline" onclick="openPerfTab('${id}')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17a8 8 0 1 1 16 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M12 17l4.2-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        Performance
+      </button>
+      <button class="btn btn-outline" onclick="generateAssertions('${id}')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.2 4.3L19 7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Assertions
+      </button>
+      <button class="btn btn-outline" onclick="exportPlaywright('${id}')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Playwright
+      </button>
+      <button class="btn btn-outline" onclick="exportCypress('${id}')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Cypress
+      </button>
     </div>
   `;
   document.getElementById('journey-modal').classList.remove('hidden');
@@ -292,7 +357,9 @@ async function loadRunHistory() {
     const browserInfo = r.browser && r.browser !== 'chromium' ? ` · ${esc(r.browser)}` : '';
     const deviceInfo = r.device ? ` · ${esc(r.device)}` : '';
     return `
-      <div class="run-card ${cls}" onclick="showVerdict('${esc(r.id)}')" style="cursor:pointer" title="Click for judge verdict">
+      <div class="run-card ${cls}" role="button" tabindex="0" onclick="showVerdict('${esc(r.id)}')"
+           onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showVerdict('${esc(r.id)}')}"
+           style="cursor:pointer" title="Open the judge verdict">
         <span class="run-icon">${icon}</span>
         <div class="run-info">
           <div class="run-name">${esc(r.journey_name || '')}${verdictBadge}${healedBadge}${visionBadge}</div>
@@ -474,19 +541,19 @@ async function openReplayModal(journeyId, journeyName, baseUrl) {
 
     if (seen.size > 0) {
       const label = document.createElement('div');
-      label.className = 'replay-label';
+      label.className = 'field-label';
       label.style.marginTop = '0.75rem';
-      label.textContent = 'Test inputs (env vars)';
+      label.textContent = 'Test inputs';
       envContainer.appendChild(label);
 
       seen.forEach((defaultVal, varName) => {
         const isSecret = defaultVal === '';
         const row = document.createElement('div');
-        row.className = 'replay-env-row';
+        row.className = 'replay-env-row form-row';
         row.innerHTML = `
-          <span class="replay-env-name">${varName}</span>
+          <label class="field-label replay-env-name" for="env-${varName}"><code>${varName}</code></label>
           <input type="${isSecret ? 'password' : 'text'}"
-                 class="replay-url-input replay-env-input"
+                 class="text-input replay-env-input"
                  id="env-${varName}"
                  value="${esc(defaultVal)}"
                  data-default="${esc(defaultVal)}"
@@ -848,30 +915,30 @@ async function runReplay() {
 
             _ssUpdateUI();
           } else if (msg.type === 'vision_heal') {
-            appendLine(`👁 Vision heal triggered (${msg.count} so far)`, 'term-heal-ok');
+            appendLine(`[vision] heal triggered (${msg.count} so far)`, 'term-heal-ok');
           } else if (msg.type === 'heal_start') {
             appendLine('');
-            appendLine(`🔧 Auto-Heal Attempt ${msg.attempt}/${msg.max}`, 'term-heal');
+            appendLine(`[heal] attempt ${msg.attempt}/${msg.max}`, 'term-heal');
             const fill = document.getElementById('progress-fill');
             fill.classList.add('healing');
-            statusEl.textContent = '🔧 HEALING';
+            statusEl.textContent = 'Healing';
             statusEl.className = 'replay-status healing';
           } else if (msg.type === 'heal_success') {
             appendLine(`✓ Healed by ${msg.model}`, 'term-heal-ok');
           } else if (msg.type === 'heal_fail') {
             appendLine(`✗ Heal failed: ${msg.reason}`, 'term-heal-fail');
           } else if (msg.type === 'judging') {
-            appendLine('⚖ Judge reviewing run output…', 'term-step');
+            appendLine('[judge] reviewing run output…', 'term-step');
           } else if (msg.type === 'verdict') {
             const s = msg.scores || {};
             appendLine(
-              `⚖ Verdict: ${(msg.verdict || '').toUpperCase()} ` +
-              `(functional ${s.functional ?? '—'} · health ${s.health ?? '—'} · layout ${s.layout ?? '—'}` +
-              `${msg.deterministic_only ? ' · rules-only' : ''})`,
+              `[judge] verdict: ${(msg.verdict || '').toUpperCase()} ` +
+              `(functional ${s.functional ?? '—'}, health ${s.health ?? '—'}, layout ${s.layout ?? '—'}` +
+              `${msg.deterministic_only ? ', rules-only' : ''})`,
               msg.verdict === 'green' ? 'term-pass' : msg.verdict === 'red' ? 'term-fail' : 'term-warn');
             if (msg.summary) appendLine(`  ${msg.summary}`, '');
           } else if (msg.type === 'suite_candidate') {
-            appendLine(`📥 Green run harvested → suite candidate: ${msg.journey_name}`, 'term-pass');
+            appendLine(`[suite] green run harvested → candidate: ${msg.journey_name}`, 'term-pass');
             loadSuites();
           } else if (msg.type === 'done') {
             appendLine('');
@@ -880,22 +947,22 @@ async function runReplay() {
             if (msg.passed) {
               if (msg.vision_healed) {
                 appendLine(`✓ Tests passed (vision-healed ${msg.vision_heal_count} element${msg.vision_heal_count > 1 ? 's' : ''})`, 'term-pass');
-                statusEl.textContent = '👁 VISION HEALED';
+                statusEl.textContent = 'Vision healed';
                 statusEl.className = 'replay-status healed';
               } else if (msg.healed) {
                 appendLine(`✓ Tests passed (auto-healed in ${msg.heal_attempts} attempt${msg.heal_attempts > 1 ? 's' : ''})`, 'term-pass');
-                statusEl.textContent = '✓ HEALED';
+                statusEl.textContent = 'Healed';
                 statusEl.className = 'replay-status healed';
               } else {
                 appendLine('✓ All tests passed', 'term-pass');
-                statusEl.textContent = '✓ PASSED';
+                statusEl.textContent = 'Passed';
                 statusEl.className = 'replay-status pass';
               }
               fill.style.width = '100%';
               fill.classList.add('done');
             } else {
               appendLine('✗ Tests failed', 'term-fail');
-              statusEl.textContent = '✗ FAILED';
+              statusEl.textContent = 'Failed';
               statusEl.className = 'replay-status fail';
               fill.classList.add('fail');
             }
@@ -907,12 +974,12 @@ async function runReplay() {
     }
   } catch (e) {
     appendLine(`Error: ${e.message}`, 'term-error');
-    statusEl.textContent = '✗ ERROR';
+    statusEl.textContent = 'Error';
     statusEl.className = 'replay-status fail';
   }
 
   runBtn.disabled = false;
-  runBtn.innerHTML = '▶ Run Replay';
+  runBtn.innerHTML = 'Run replay';
 }
 
 // ── Replay Diagnostics ─────────────────────────────────────────────────────
@@ -1259,8 +1326,29 @@ async function loadLLMStatus() {
 
 // --- LLM Settings Modal ---
 
+async function loadIngestToken() {
+  const el = document.getElementById('ingest-token');
+  if (!el) return;
+  const data = await fetchJSON('/api/team/ingest-token');
+  el.value = data && data.token ? data.token : '';
+}
+
+async function copyIngestToken() {
+  const el = document.getElementById('ingest-token');
+  const status = document.getElementById('ingest-token-status');
+  try {
+    await navigator.clipboard.writeText(el.value);
+    status.textContent = 'Copied — paste it into the extension popup';
+  } catch (_) {
+    el.type = 'text';
+    el.select();
+    status.textContent = 'Select and copy manually';
+  }
+}
+
 async function openSettingsModal() {
   loadConnectors();
+  loadIngestToken();
   const data = await fetchJSON('/api/settings/llm');
   if (!data) return;
   _llmProviders = data.providers || {};
@@ -1549,9 +1637,8 @@ function renderSkillsGrid() {
   if (!grid || !_skillsData) return;
   grid.innerHTML = _skillsData.map(sk => `
     <div class="skill-chip active" data-skill-id="${sk.id}"
-         data-tooltip="${sk.curiosity_rules.slice(0,3).join(' • ')}"
+         data-tooltip="${sk.curiosity_rules.slice(0,3).join(' / ')}"
          onclick="toggleSkill(this)">
-      <span class="skill-chip-icon">${sk.icon}</span>
       <div class="skill-chip-body">
         <div class="skill-chip-name">${sk.name}</div>
         <div class="skill-chip-desc">${sk.description}</div>
@@ -1895,6 +1982,7 @@ let _selectedReviewIds = new Set();
 let _reviewJourneyCache = {};
 
 async function loadReviewStats() {
+  loadStats(); // keep the top bar's "To review" count in step with the queue
   const stats = await fetchJSON('/api/reviews/stats');
   if (!stats) return;
   const bar = document.getElementById('review-stats-bar');
@@ -1955,8 +2043,11 @@ async function loadReviewQueue() {
     const date = j.discovered_at ? timeAgo(new Date(j.discovered_at)) : '';
     return `
       <div class="review-card" data-journey-id="${j.id}">
-        <input type="checkbox" class="review-card-checkbox"
-               onchange="toggleReviewSelection('${j.id}', this.checked)">
+        <label class="review-check-wrap">
+          <input type="checkbox" class="review-card-checkbox"
+                 aria-label="Select ${esc(j.name)} for review"
+                 onchange="toggleReviewSelection('${j.id}', this.checked)">
+        </label>
         <div class="review-card-body">
           <div class="review-card-header">
             <span class="review-card-name">${esc(j.name)}</span>
@@ -1966,7 +2057,7 @@ async function loadReviewQueue() {
             </div>
           </div>
           <div class="review-card-meta">
-            ${esc(j.domain || 'Uncategorized')} &rarr; ${esc(j.feature || 'General')} | ${stepCount} steps | ${date}
+            ${esc(j.domain || 'Uncategorized')}${(j.feature || 'General') !== (j.domain || 'Uncategorized') ? ' &rarr; ' + esc(j.feature || 'General') : ''} · ${stepCount} steps · ${date}
           </div>
         </div>
         <div class="review-card-actions">
@@ -2340,40 +2431,9 @@ function endTour() {
   document.querySelectorAll('.tour-overlay, .tour-tooltip, .tour-spotlight').forEach(el => el.remove());
 }
 
-// ═══════════════════════════════════════════════════════════
-// ANIMATED STAT COUNTERS — smooth count-up on load
-// ═══════════════════════════════════════════════════════════
-
-function animateCounters() {
-  document.querySelectorAll('.stat-value').forEach(el => {
-    const text = el.textContent.trim();
-    const isPercent = text.endsWith('%');
-    const num = parseInt(text);
-    if (isNaN(num) || num === 0) return;
-
-    const duration = 1200;
-    const start = performance.now();
-    el.textContent = isPercent ? '0%' : '0';
-
-    function tick(now) {
-      const elapsed = now - start;
-      const progress = Math.min(elapsed / duration, 1);
-      // Ease-out cubic
-      const eased = 1 - Math.pow(1 - progress, 3);
-      const current = Math.round(num * eased);
-      el.textContent = isPercent ? current + '%' : String(current);
-      if (progress < 1) requestAnimationFrame(tick);
-    }
-    requestAnimationFrame(tick);
-  });
-}
-
-// Trigger counter animation after stats load
-const _origLoadStats = loadStats;
-loadStats = async function() {
-  await _origLoadStats();
-  setTimeout(animateCounters, 100);
-};
+// Stats are not animated: they refresh after every review action, and counting
+// up from zero each time is decorative motion on an Operate surface (DESIGN.md).
+// It also mangled ratio values ("1/1" -> parseInt -> "1").
 
 // ═══════════════════════════════════════════════════════════
 // SITE AUDIT
@@ -2738,12 +2798,15 @@ function _suiteOptions() {
   return _suitesCache.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
 }
 
+let _candidateCount = 0;
+
 function renderCandidates(candidates) {
   const el = document.getElementById('suite-candidates');
+  _candidateCount = candidates.length;
   if (!candidates.length) { el.innerHTML = ''; return; }
   el.innerHTML = `
     <div style="border:1px solid var(--border,#2a2a3a);border-radius:8px;padding:0.75rem 1rem">
-      <strong style="font-size:0.85rem">Candidate inbox — green runs awaiting review</strong>
+      <strong>Green runs waiting for a suite</strong>
       ${candidates.map(c => `
         <div style="display:flex;align-items:center;gap:0.75rem;padding:0.5rem 0;border-top:1px solid var(--border,#2a2a3a);flex-wrap:wrap">
           <span style="flex:1;min-width:180px">${esc(c.journey_name || c.journey_id)}
@@ -2751,7 +2814,7 @@ function renderCandidates(candidates) {
           ${_suitesCache.length
             ? `<select id="cand-suite-${esc(c.id)}" class="btn-sm" style="padding:0.3rem">${_suiteOptions()}</select>
                <button class="btn btn-primary btn-sm" onclick="approveCandidate('${esc(c.id)}')">Approve</button>`
-            : `<button class="btn btn-primary btn-sm" onclick="createSuitePrompt()">Create a suite first</button>`}
+            : `<button class="btn btn-primary btn-sm" onclick="createSuitePrompt()">New suite</button>`}
           <button class="btn btn-outline btn-sm" onclick="rejectCandidate('${esc(c.id)}')">Reject</button>
         </div>`).join('')}
     </div>`;
@@ -2760,7 +2823,8 @@ function renderCandidates(candidates) {
 function renderSuites(suites) {
   const el = document.getElementById('suites-list');
   if (!suites.length) {
-    el.innerHTML = '<p class="empty-state">No suites yet. Clean green replay runs land in the candidate inbox automatically — approve them into a suite.</p>';
+    // With candidates waiting, the inbox above already says what to do next.
+    el.innerHTML = _candidateCount ? '' : '<p class="empty-state">No suites yet. Green replay runs arrive above, and you approve them into a suite.</p>';
     return;
   }
   el.innerHTML = suites.map(s => `
@@ -2784,13 +2848,13 @@ async function toggleSuiteMembers(suiteId) {
   const data = await fetchJSON(`/api/suites/${suiteId}`);
   const members = (data && data.members) || [];
   el.innerHTML = members.length ? members.map(m => `
-    <div style="display:flex;align-items:center;gap:0.75rem;padding:0.4rem 0;border-top:1px solid var(--border,#2a2a3a);font-size:0.85rem;flex-wrap:wrap">
-      <span style="flex:1;min-width:160px">${esc(m.journey_name || m.journey_id)}</span>
-      <span style="color:var(--text-muted,#888)">${esc(m.browser)}</span>
-      <span>${m.status === 'approved' ? '&#9989;' : m.status === 'rejected' ? '&#10060;' : '&#9203;'} ${esc(m.status)}</span>
-      ${m.stale ? `<span style="color:#f59e0b" title="Journey changed since harvest">stale</span>
+    <div class="suite-member-row">
+      <span class="suite-member-name">${esc(m.journey_name || m.journey_id)}</span>
+      <span class="suite-member-meta">${esc(m.browser)}</span>
+      <span class="suite-status ${esc(m.status)}">${esc(m.status)}</span>
+      ${m.stale ? `<span class="stale-flag" title="Journey changed since harvest">stale</span>
         <button class="btn btn-outline btn-sm" onclick="refreshMember('${esc(m.id)}', '${esc(suiteId)}')">Refresh</button>` : ''}
-      ${m.last_run_id ? `<span style="color:var(--text-muted,#888)">last run: ${m.last_run_passed ? 'passed' : 'failed'}</span>` : ''}
+      ${m.last_run_id ? `<span class="suite-member-meta">last run ${m.last_run_passed ? 'passed' : 'failed'}</span>` : ''}
     </div>`).join('') : '<p class="empty-state" style="padding:0.5rem">No members.</p>';
   el.classList.remove('hidden');
 }
@@ -2897,18 +2961,17 @@ async function runSuite(suiteId, name) {
 // Judge verdicts
 // ---------------------------------------------------------------------------
 
-const _VERDICT_STYLE = {
-  green:       { bg: '#16a34a', label: 'GREEN' },
-  amber:       { bg: '#d97706', label: 'AMBER' },
-  red:         { bg: '#dc2626', label: 'RED' },
-  needs_human: { bg: '#7c3aed', label: 'NEEDS HUMAN' },
+const _VERDICT_LABEL = {
+  green: 'Green',
+  amber: 'Amber',
+  red: 'Red',
+  needs_human: 'Needs human',
 };
 
 function _verdictChip(verdict) {
-  const v = _VERDICT_STYLE[verdict];
-  if (!v) return '';
-  return ` <span style="background:${v.bg};color:#fff;font-size:0.6rem;font-weight:700;
-    padding:0.1rem 0.4rem;border-radius:4px;vertical-align:middle">${v.label}</span>`;
+  const label = _VERDICT_LABEL[verdict];
+  if (!label) return '';
+  return ` <span class="verdict-chip ${verdict}">${label}</span>`;
 }
 
 async function showVerdict(runId) {

@@ -82,7 +82,9 @@ class TestPipelineLocal:
         steps = journeys[0].steps
         fill_steps = [s for s in steps if s.action_type == "fill_form"]
         assert len(fill_steps) >= 1
-        assert "user@example.com" in fill_steps[0].description
+        # Typed values must never be copied into descriptions (dashboard, LLM prompts, test names).
+        assert "user@example.com" not in fill_steps[0].description
+        assert fill_steps[0].description == "Fill Email"
 
     def test_noise_events_are_skipped(self, tmp_path):
         sess = str(uuid.uuid4())
@@ -167,6 +169,29 @@ class TestDescribeStep:
         step = describe_step(self._click_event(), order=1)
         assert step is not None
         assert step.action_type == "click"
+
+    def test_checkbox_change_is_click_not_select(self):
+        # Regression: a checkbox change used to export as select_option(label="true").
+        e = Event(
+            id="e5", timestamp=__import__("datetime").datetime.now(),
+            type=EventType.CHANGE, url="https://todomvc.com/",
+            element=ElementContext(
+                tag_name="input", input_type="checkbox", value="true",
+                selectors=ElementSelectors(css='[data-testid="todo-item-toggle"]', test_id="todo-item-toggle"),
+            ),
+        )
+        step = describe_step(e, order=1)
+        assert step.action_type == "click"
+        assert step.description.startswith("Check ")
+
+    def test_select_change_stays_select(self):
+        e = Event(
+            id="e6", timestamp=__import__("datetime").datetime.now(),
+            type=EventType.CHANGE, url="https://x.com/",
+            element=ElementContext(tag_name="select", value="Option 2",
+                                   selectors=ElementSelectors(css="#dropdown")),
+        )
+        assert describe_step(e, order=1).action_type == "select"
 
     def test_scroll_returns_none(self):
         e = Event(id="e2", timestamp=__import__("datetime").datetime.now(),

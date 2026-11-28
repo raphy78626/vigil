@@ -1,87 +1,166 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+<meta charset="utf-8">
 <style>
+  /* Same system as the dashboard (dashboard/DESIGN.md), scaled to a 360px popup.
+     System fonts only: extension pages should not fetch remote webfonts. */
+  :root {
+    --paper: #f6f6f3;
+    --surface: #ffffff;
+    --sunk: #efefe9;
+    --ink: #16181c;
+    --ink-2: #4a4f57;
+    --ink-3: #6d737b;
+    --line: #e3e3dc;
+    --line-2: #d3d3ca;
+    --signal: #1f43cc;
+    --signal-hover: #1836a8;
+    --signal-soft: #eceffb;
+    --pass: #0f6b46;
+    --pass-soft: #e7f2ec;
+    --warn: #8a5500;
+    --warn-soft: #f7efdf;
+    --fail: #a3202a;
+    --fail-soft: #f8eaea;
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  }
+
   * { margin: 0; padding: 0; box-sizing: border-box; }
+
   body {
     width: 360px;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    background: #0a0a0f;
-    color: #e4e4ef;
     padding: 16px;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
   }
-  h1 { font-size: 18px; color: #818cf8; margin-bottom: 2px; }
-  .subtitle { font-size: 11px; color: #6b7280; margin-bottom: 14px; }
-  .version { font-size: 10px; color: #4b5563; margin-left: 6px; }
 
-  .status-bar {
-    display: flex; align-items: center; justify-content: space-between;
-    background: #12121a; border: 1px solid #2a2a3a; border-radius: 10px;
-    padding: 12px; margin-bottom: 14px;
+  /* Header */
+  .head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .mark { width: 18px; height: 18px; color: var(--signal); flex: none; }
+  h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
+  .version {
+    margin-left: auto; padding: 1px 6px;
+    border: 1px solid var(--line-2); border-radius: var(--radius-xs);
+    color: var(--ink-3); font-family: var(--font-mono); font-size: 10px;
   }
-  .status-left { display: flex; align-items: center; gap: 8px; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; }
-  .dot.on { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
-  .dot.off { background: #ef4444; }
+
+  /* Status */
+  .status-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; margin-bottom: 12px;
+    background: var(--surface);
+    border: 1px solid var(--line); border-radius: var(--radius-md);
+  }
+  .status-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--line-2); }
+  .dot.on { background: var(--pass); box-shadow: 0 0 0 3px var(--pass-soft); }
+  .dot.off { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
   .status-text { font-size: 13px; font-weight: 600; }
 
+  /* Buttons */
   .btn {
-    border: none; border-radius: 7px; padding: 7px 16px;
-    font-size: 12px; font-weight: 600; cursor: pointer; transition: all .2s;
+    display: inline-flex; align-items: center; justify-content: center;
+    height: 30px; padding: 0 12px;
+    border: 1px solid transparent; border-radius: var(--radius-sm);
+    background: var(--sunk); color: var(--ink);
+    font-family: inherit; font-size: 12.5px; font-weight: 500; line-height: 1;
+    white-space: nowrap; cursor: pointer;
+    transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out),
+                color 120ms var(--ease-out), transform 120ms var(--ease-out);
   }
-  .btn:hover { opacity: 0.85; transform: translateY(-1px); }
-  .btn-primary { background: #6366f1; color: white; }
-  .btn-green { background: #22c55e; color: white; }
-  .btn-red { background: #ef4444; color: white; }
-  .btn-blue { background: #3b82f6; color: white; }
-  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .btn:active:not(:disabled) { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: var(--signal); border-color: var(--signal); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: var(--signal-hover); border-color: var(--signal-hover); }
+  .btn-outline { background: var(--surface); border-color: var(--line-2); color: var(--ink); }
+  .btn-outline:hover:not(:disabled) { background: var(--sunk); border-color: var(--line-2); }
+  .btn-danger { background: var(--surface); border-color: var(--line-2); color: var(--fail); }
+  .btn-danger:hover:not(:disabled) { background: var(--fail-soft); border-color: var(--fail); }
+  /* Secondary control: one primary action per screen (Flush). */
+  .btn-ghost { background: transparent; border-color: var(--line-2); color: var(--ink-2); }
+  .btn-ghost:hover:not(:disabled) { background: var(--sunk); color: var(--ink); }
 
+  /* Stats */
   .stats {
-    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-bottom: 14px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: var(--surface); overflow: hidden;
   }
-  .stat-card {
-    background: #12121a; border: 1px solid #2a2a3a; border-radius: 8px;
-    padding: 10px; text-align: center;
+  .stat-card { padding: 9px 10px; border-left: 1px solid var(--line); min-width: 0; }
+  .stat-card:first-child { border-left: 0; }
+  .stat-value {
+    font-size: 16px; font-weight: 600; letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  .stat-value { font-size: 20px; font-weight: 700; color: #818cf8; }
-  .stat-label { font-size: 9px; color: #6b7280; text-transform: uppercase; letter-spacing: .05em; }
+  .stat-label { color: var(--ink-3); font-size: 11px; }
 
-  .section-label { font-size: 11px; color: #6b7280; margin-bottom: 5px; display: block; }
+  /* Fields */
+  .section-label {
+    display: block; margin-bottom: 5px;
+    color: var(--ink-2); font-size: 11.5px; font-weight: 500;
+  }
   .input-row {
-    width: 100%; background: #12121a; border: 1px solid #2a2a3a;
-    border-radius: 7px; padding: 9px; color: #e4e4ef; font-size: 12px;
-    margin-bottom: 10px; outline: none;
+    width: 100%; height: 32px; padding: 0 9px; margin-bottom: 10px;
+    border: 1px solid var(--line-2); border-radius: var(--radius-sm);
+    background: var(--surface); color: var(--ink);
+    font-family: inherit; font-size: 12px;
+    transition: border-color 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
   }
-  .input-row:focus { border-color: #6366f1; }
-
-  .actions { display: flex; gap: 8px; margin-bottom: 10px; }
-  .actions .btn { flex: 1; padding: 10px; font-size: 12px; }
-
-  .demo-hint {
-    margin-top: 8px; padding: 10px; background: #1a1a2e;
-    border: 1px solid #2a2a3a; border-radius: 8px; font-size: 11px; color: #8888a0;
+  .input-row::placeholder { color: var(--ink-3); }
+  .field-help { margin: -6px 0 10px; color: var(--ink-3); font-size: 11px; }
+  .input-row:hover { border-color: var(--line-2); }
+  .input-row:focus {
+    outline: none; border-color: var(--signal);
+    box-shadow: 0 0 0 3px var(--signal-soft);
   }
-  .demo-hint a { color: #818cf8; text-decoration: none; }
-  .demo-hint a:hover { text-decoration: underline; }
 
-  .flush-msg {
-    font-size: 11px; margin-top: 6px; text-align: center;
-    min-height: 16px; transition: color .3s;
+  .actions { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; margin-bottom: 4px; }
+  .actions .btn { height: 32px; }
+
+  .flush-msg { min-height: 16px; margin-top: 4px; font-size: 11.5px; color: var(--ink-3); }
+  .flush-msg.ok { color: var(--pass); }
+  .flush-msg.err { color: var(--fail); }
+
+  /* Footer */
+  .foot {
+    margin-top: 12px; padding-top: 10px;
+    border-top: 1px solid var(--line);
+    color: var(--ink-3); font-size: 11px; line-height: 1.5;
   }
-  .flush-msg.ok { color: #22c55e; }
-  .flush-msg.err { color: #ef4444; }
+  .foot strong { color: var(--ink-2); font-weight: 500; }
+  .foot a { color: var(--signal); text-decoration: none; }
+  .foot a:hover { text-decoration: underline; }
 </style>
 </head>
 <body>
-  <h1>Vigil <span class="version">v1.0</span></h1>
-  <div class="subtitle">Production-grade QA Observability</div>
+  <div class="head">
+    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      <circle cx="12" cy="12" r="2.4" fill="currentColor"/>
+      <path d="M12 1.2v3M12 19.8v3M1.2 12h3M19.8 12h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>
+    <h1>Vigil</h1>
+    <span class="version">v1.0</span>
+  </div>
 
   <div class="status-bar">
     <div class="status-left">
-      <div class="dot" id="dot"></div>
-      <span class="status-text" id="status-text">Loading...</span>
+      <span class="dot" id="dot"></span>
+      <span class="status-text" id="status-text">Loading…</span>
     </div>
-    <button class="btn btn-primary" id="toggle-btn">Toggle</button>
+    <button class="btn btn-ghost" id="toggle-btn">Pause</button>
   </div>
 
   <div class="stats">
@@ -91,7 +170,7 @@
     </div>
     <div class="stat-card">
       <div class="stat-value" id="session-id">—</div>
-      <div class="stat-label">Session</div>
+      <div class="stat-label">Last flush</div>
     </div>
     <div class="stat-card">
       <div class="stat-value" id="uptime">0m</div>
@@ -99,26 +178,29 @@
     </div>
   </div>
 
-  <label class="section-label">Capture domains (empty = all sites)</label>
-  <input type="text" class="input-row" id="domain-input"
-         placeholder="e.g. saucedemo.com, myapp.io">
+  <label class="section-label" for="domain-input">Capture on these domains</label>
+  <input type="text" class="input-row" id="domain-input" placeholder="saucedemo.com, myapp.io" aria-describedby="domain-help">
+  <p class="field-help" id="domain-help">Empty captures nothing. * captures every site.</p>
 
-  <label class="section-label">Backend URL (for auto-flush)</label>
-  <input type="text" class="input-row" id="backend-input"
-         placeholder="e.g. http://localhost:8000">
+  <label class="section-label" for="backend-input">Backend URL — where flushes land</label>
+  <input type="text" class="input-row" id="backend-input" placeholder="http://localhost:8000">
+
+  <label class="section-label" for="token-input">Ingest token <span id="token-status"></span></label>
+  <input type="password" class="input-row" id="token-input" autocomplete="off"
+         placeholder="From dashboard → Settings → Extension">
 
   <div class="actions">
-    <button class="btn btn-blue" id="flush-btn">Flush to Backend</button>
-    <button class="btn btn-green" id="export-btn">Export JSON</button>
-    <button class="btn btn-red" id="clear-btn">Clear</button>
+    <button class="btn btn-primary" id="flush-btn">Flush to backend</button>
+    <button class="btn btn-outline" id="export-btn">Export</button>
+    <button class="btn btn-danger" id="clear-btn">Clear</button>
   </div>
   <div class="flush-msg" id="flush-msg"></div>
 
-  <div class="demo-hint">
-    <strong>Captures:</strong> test-id, aria-label, role, label, placeholder, name, title, href, stable CSS<br>
-    <a href="https://www.saucedemo.com" target="_blank">saucedemo.com</a> &middot;
-    <a href="https://the-internet.herokuapp.com" target="_blank">herokuapp.com</a> &middot;
-    <a href="https://todomvc.com/examples/react/dist/" target="_blank">todomvc.com</a>
+  <div class="foot">
+    <strong>Captures:</strong> test-id, aria-label, role, label, placeholder, name, title, href, stable CSS.
+    Try <a href="https://www.saucedemo.com" target="_blank" rel="noreferrer">saucedemo.com</a>,
+    <a href="https://the-internet.herokuapp.com" target="_blank" rel="noreferrer">herokuapp.com</a> or
+    <a href="https://todomvc.com/examples/react/dist/" target="_blank" rel="noreferrer">todomvc.com</a>.
   </div>
 
   <script src="popup.js"></script>

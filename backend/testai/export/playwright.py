@@ -383,7 +383,22 @@ def _fill_value(step: Step) -> str:
 # Step deduplication
 # ---------------------------------------------------------------------------
 
+def _is_commit(step: Step) -> bool:
+    """A step that commits what was typed: a submit, or Enter in the field.
+
+    Fills on either side of a commit are separate entries (todo items, chat
+    messages, search queries), not a typo followed by a retry."""
+    if step.action_type == "submit":
+        return True
+    if step.action_type == "keypress":
+        key = (step.selectors or {}).get("key") or ""
+        return key == "Enter" or (step.description or "").strip() == "Press Enter"
+    return False
+
+
 def _clean_segment(seg: List[Step]) -> List[Step]:
+    """Drop failed attempts (a fill retyped before any commit, a click that was
+    retried after re-filling a field), keeping repeated committed entries."""
     if not seg:
         return seg
     first_attempt_fills: set[int] = set()
@@ -393,13 +408,15 @@ def _clean_segment(seg: List[Step]) -> List[Step]:
         key = _field_key(step)
         for k in range(j + 1, len(seg)):
             if seg[k].action_type == "fill_form" and _field_key(seg[k]) == key:
-                if not any(seg[m].action_type == "submit" for m in range(j + 1, k)):
+                if not any(_is_commit(seg[m]) for m in range(j + 1, k)):
                     first_attempt_fills.add(j)
                 break
     fields_seen_before: set[str] = set()
     failed_clicks: set[int] = set()
     for j, step in enumerate(seg):
-        if step.action_type == "fill_form":
+        if _is_commit(step):
+            fields_seen_before.clear()  # earlier entries are done, not retries
+        elif step.action_type == "fill_form":
             fields_seen_before.add(_field_key(step))
         elif step.action_type == "click":
             retry_after = any(

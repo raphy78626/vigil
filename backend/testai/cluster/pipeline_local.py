@@ -301,19 +301,27 @@ def describe_step(event: Event, order: int) -> Step | None:
         field_name = (el.selectors.label or el.selectors.placeholder
                       or el.selectors.aria_label or el.selectors.name
                       or el.selectors.test_id or el.selectors.css or "field")
+        # Never copy the typed value into the description: descriptions are shown
+        # in the dashboard, sent to LLMs for labeling, and baked into exported test
+        # names. The value itself stays on the step (el.value) for replay.
         if el.input_type == "password":
             desc = f"Enter password in {field_name}"
         else:
-            val = el.value or "text"
-            desc = f"Type '{val[:30]}' into {field_name}"
+            desc = f"Fill {field_name}"
         action_type = "fill_form"
     elif event.type == EventType.CHANGE and event.element:
         el = event.element
         field_name = (el.selectors.label or el.selectors.aria_label
                       or el.selectors.name or el.selectors.css or "field")
         val = el.value or ""
-        desc = f"Select '{val[:30]}' in {field_name}"
-        action_type = "select"
+        if (el.input_type or "").lower() in ("checkbox", "radio"):
+            # A toggle is a click, not a dropdown choice: exporting it as
+            # select_option(label="true") can never succeed on a checkbox.
+            desc = f"{'Check' if val == 'true' else 'Uncheck'} {field_name}"
+            action_type = "click"
+        else:
+            desc = f"Select '{val[:30]}' in {field_name}"
+            action_type = "select"
     elif event.type == EventType.KEYPRESS and event.key_event:
         key = event.key_event.key
         if key == "Enter":

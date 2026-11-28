@@ -325,6 +325,14 @@ async def login_user(req: LoginRequest):
     return result
 
 
+@router.get("/api/team/ingest-token")
+async def get_ingest_token(_payload: dict = Depends(require_auth)):
+    """Long-lived token to paste into the extension popup (used only for /api/ingest and /ws/events)."""
+    from testai.team.auth import INGEST_TOKEN
+
+    return {"token": INGEST_TOKEN}
+
+
 @router.get("/api/team/me")
 async def get_current_user(authorization: str = Header(default="")):
     """Get the current authenticated user from their JWT token."""
