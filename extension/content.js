@@ -527,19 +527,42 @@
   /* INPUT — debounced (800ms to capture full typed value)               */
   /* ------------------------------------------------------------------ */
 
+  // Typing is debounced so a word is one step, not one per keystroke. The pending
+  // value is flushed early whenever the user moves on (Enter, Tab, blur, submit,
+  // another field). Without that, "type + Enter" was recorded as Enter-then-Fill,
+  // and the value was read after the app had already cleared the field.
   let inputTimer = null;
+  let pendingInput = null;
+
+  function flushInput() {
+    clearTimeout(inputTimer);
+    if (!pendingInput) return;
+    const target = pendingInput;
+    pendingInput = null;
+    const info = getElementInfo(target);
+    if (!info) return;
+    info.value = safeValue(target, target.value);
+    send('input', { element: info });
+  }
+
   document.addEventListener('input', (e) => {
     const target = realTarget(e);
     if (!target || target.value === undefined) return;
+    // Checkboxes, radios and selects also fire 'input'; the 'change' handler records
+    // them as select/toggle steps. Recording them here too produced "Fill <checkbox>"
+    // steps that replays can't execute.
+    const _t = (target.type || '').toLowerCase();
+    if (_t === 'checkbox' || _t === 'radio' || (target.tagName || '').toLowerCase() === 'select') return;
 
+    if (pendingInput && pendingInput !== target) flushInput();
+    pendingInput = target;
     clearTimeout(inputTimer);
-    inputTimer = setTimeout(() => {
-      const info = getElementInfo(target);
-      if (!info) return;
-      info.value = safeValue(target, target.value);
-      send('input', { element: info });
-    }, 800);
+    inputTimer = setTimeout(flushInput, 800);
   }, true);
+
+  // Capture phase on document runs before the page's own handlers, so the value is
+  // read before an Enter handler clears the field.
+  document.addEventListener('focusout', flushInput, true);
 
   /* ------------------------------------------------------------------ */
   /* CHANGE — select, checkbox, radio                                    */
@@ -571,6 +594,7 @@
   document.addEventListener('submit', (e) => {
     const target = e.target;
     if (!target) return;
+    flushInput();
     send('submit', { element: getElementInfo(target) });
   }, true);
 
@@ -712,11 +736,20 @@
 
   document.addEventListener('keydown', (e) => {
     if (['Control', 'Meta', 'Alt', 'Shift'].includes(e.key)) return;
+    if (e.key === 'Enter' || e.key === 'Tab') flushInput(); // record the typed value first
 
     const hasModifier = e.ctrlKey || e.metaKey || e.altKey;
     const isActionKey = _ACTION_KEYS.has(e.key);
 
     if (!hasModifier && !isActionKey) return;
+
+    // Inside a text field, Space/Backspace/arrows are part of typing (already in the
+    // recorded value), not steps of their own. Keep only keys that act on the form.
+    const _kt = e.target;
+    const _ktype = ((_kt && _kt.type) || '').toLowerCase();
+    const _editable = _kt && (_kt.isContentEditable || _kt.tagName === 'TEXTAREA' ||
+      (_kt.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file'].includes(_ktype)));
+    if (_editable && !hasModifier && !['Enter', 'Tab', 'Escape'].includes(e.key)) return;
 
     const modifiers = [];
     if (e.ctrlKey) modifiers.push('Ctrl');

@@ -417,6 +417,14 @@ main > section + section {
     border-top: 1px solid var(--line);
 }
 
+/* With the onboarding hero hidden, the first real section opens the page:
+   no divider or extra air above it. */
+main > .hero-section[hidden] + section {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+}
+
 /* ═══════════════════════════════════════════════════════════════════
    5. Section headers
    ═══════════════════════════════════════════════════════════════════ */

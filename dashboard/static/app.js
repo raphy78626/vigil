@@ -116,8 +116,15 @@ async function loadJourneys(domain, highlightNew = false) {
   const journeys = await fetchJSON(url);
   const container = document.getElementById('journeys-list');
 
+  // Operate-first: the pipeline explainer is first-run onboarding only.
+  // Only an unfiltered load decides, so a domain filter never brings it back.
+  if (!domain) {
+    const hero = document.querySelector('.hero-section');
+    if (hero) hero.hidden = !!(journeys && journeys.length);
+  }
+
   if (!journeys || !journeys.length) {
-    container.innerHTML = '<p class="empty-state">No journeys discovered yet.<br>Upload captured events or run: <code>python -m testai.demo</code></p>';
+    container.innerHTML = '<p class="empty-state">Nothing captured yet. In the Vigil extension, add your app\'s domain, paste the ingest token from <a href="#" onclick="openSettingsModal();return false">Settings</a>, browse for a few minutes, then press <strong>Flush to backend</strong>.</p>';
     return;
   }
 

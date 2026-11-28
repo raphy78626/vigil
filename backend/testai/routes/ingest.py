@@ -17,13 +17,15 @@ from pydantic import BaseModel
 
 from testai import state
 from testai.privacy import redact_event, redact_events
-from testai.team.auth import require_auth
+from testai.team.auth import is_ingest_token, require_auth, require_ingest_auth
 
 router = APIRouter()
+# Endpoints the extension calls. They authenticate themselves (ingest token or a
+# user token), so server.py mounts this router WITHOUT the router-level user auth.
+token_router = APIRouter()
 
 _rate_buckets: dict = defaultdict(lambda: {"count": 0, "window_start": 0.0})
 _RATE_LIMIT_INGEST = int(os.environ.get("VIGIL_INGEST_RATE_LIMIT", "60"))
-_INGEST_TOKEN = os.environ.get("VIGIL_INGEST_TOKEN", "")
 _ws_event_buffers: dict[str, list] = {}
 
 
@@ -36,14 +38,6 @@ def _check_rate_limit(client_ip: str, limit: int = _RATE_LIMIT_INGEST) -> None:
     bucket["count"] += 1
     if bucket["count"] > limit:
         raise HTTPException(status_code=429, detail="Too many requests. Slow down.")
-
-
-def _verify_ingest_token(authorization: Optional[str] = None) -> None:
-    if not _INGEST_TOKEN:
-        return
-    token = (authorization or "").removeprefix("Bearer ").strip()
-    if token != _INGEST_TOKEN:
-        raise HTTPException(status_code=401, detail="Invalid or missing ingest token.")
 
 
 def _auto_version_journeys(journeys):
@@ -84,10 +78,9 @@ class IngestRequest(BaseModel):
     model: str = "gpt-4o-mini"
 
 
-@router.post("/api/ingest")
-async def ingest_events(req: IngestRequest, request: Request, authorization: Optional[str] = Header(default=None)):
+@token_router.post("/api/ingest")
+async def ingest_events(req: IngestRequest, request: Request, _auth: dict = Depends(require_ingest_auth)):
     """Receive events from the extension and run clustering."""
-    _verify_ingest_token(authorization)
     _check_rate_limit(request.client.host if request.client else "unknown")
     import tempfile
 
@@ -150,7 +143,7 @@ async def ingest_file(file: UploadFile = File(...), use_llm: bool = False, _payl
         tmp.unlink(missing_ok=True)
 
 
-@router.websocket("/ws/events")
+@token_router.websocket("/ws/events")
 async def ws_events(websocket: WebSocket, token: Optional[str] = None):
     """Real-time event streaming from the extension.
 
@@ -165,8 +158,8 @@ async def ws_events(websocket: WebSocket, token: Optional[str] = None):
         payload = state.team_auth.validate_token(token)
     if not payload:
         # Also accept the ingest token for backward compatibility
-        if _INGEST_TOKEN and token == _INGEST_TOKEN:
-            payload = {"role": "member"}  # treat as authenticated member
+        if is_ingest_token(token or ""):
+            payload = {"role": "ingest"}
         else:
             # Wait for an auth message before allowing events
             try:
@@ -174,8 +167,8 @@ async def ws_events(websocket: WebSocket, token: Optional[str] = None):
                 if auth_msg.get("action") == "auth":
                     t = auth_msg.get("token", "")
                     payload = state.team_auth.validate_token(t)
-                    if not payload and _INGEST_TOKEN and t == _INGEST_TOKEN:
-                        payload = {"role": "member"}
+                    if not payload and is_ingest_token(t):
+                        payload = {"role": "ingest"}
             except Exception:
                 pass
 

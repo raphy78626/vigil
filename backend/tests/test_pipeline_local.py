@@ -170,6 +170,29 @@ class TestDescribeStep:
         assert step is not None
         assert step.action_type == "click"
 
+    def test_checkbox_change_is_click_not_select(self):
+        # Regression: a checkbox change used to export as select_option(label="true").
+        e = Event(
+            id="e5", timestamp=__import__("datetime").datetime.now(),
+            type=EventType.CHANGE, url="https://todomvc.com/",
+            element=ElementContext(
+                tag_name="input", input_type="checkbox", value="true",
+                selectors=ElementSelectors(css='[data-testid="todo-item-toggle"]', test_id="todo-item-toggle"),
+            ),
+        )
+        step = describe_step(e, order=1)
+        assert step.action_type == "click"
+        assert step.description.startswith("Check ")
+
+    def test_select_change_stays_select(self):
+        e = Event(
+            id="e6", timestamp=__import__("datetime").datetime.now(),
+            type=EventType.CHANGE, url="https://x.com/",
+            element=ElementContext(tag_name="select", value="Option 2",
+                                   selectors=ElementSelectors(css="#dropdown")),
+        )
+        assert describe_step(e, order=1).action_type == "select"
+
     def test_scroll_returns_none(self):
         e = Event(id="e2", timestamp=__import__("datetime").datetime.now(),
                   type=EventType.SCROLL, url="https://x.com/")

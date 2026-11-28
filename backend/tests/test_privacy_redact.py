@@ -69,8 +69,10 @@ def test_ingest_redacts_before_pipeline(monkeypatch):
         return []
 
     monkeypatch.setattr(pl, "run_pipeline_local", fake_pipeline)
+    from testai.team.auth import INGEST_TOKEN
+
     app = FastAPI()
-    app.include_router(ingest.router)
+    app.include_router(ingest.token_router)
     client = TestClient(app)
 
     raw = [{
@@ -79,7 +81,7 @@ def test_ingest_redacts_before_pipeline(monkeypatch):
         "pageTitle": "Welcome alice@example.com",
         "element": {"tagName": "input", "value": "alice@example.com", "selectors": {"name": "contact"}},
     }]
-    resp = client.post("/api/ingest", json={"events": raw})
+    resp = client.post("/api/ingest", json={"events": raw}, headers={"Authorization": f"Bearer {INGEST_TOKEN}"})
     assert resp.status_code == 200, resp.text
     blob = json.dumps(seen["events"])
     assert "alice@example.com" not in blob

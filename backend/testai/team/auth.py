@@ -33,6 +33,30 @@ def _load_or_generate_secret() -> str:
 
 
 SECRET_KEY = _load_or_generate_secret()
+
+
+# Long-lived token for the browser extension's uploads. User login tokens expire
+# after TOKEN_EXPIRY_HOURS, which would silently break capture overnight, and the
+# extension shouldn't hold a user's session anyway. Env → persisted file → generate.
+def _load_or_generate_ingest_token() -> str:
+    env_val = os.environ.get("VIGIL_INGEST_TOKEN", "").strip()
+    if env_val:
+        return env_val
+    path = Path(os.environ.get("VIGIL_DATA_DIR", "~/.vigil")).expanduser() / "ingest_token"
+    if path.exists():
+        return path.read_text().strip()
+    token = "vgi_" + secrets.token_urlsafe(32)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(token)
+    path.chmod(0o600)
+    return token
+
+
+INGEST_TOKEN = _load_or_generate_ingest_token()
+
+
+def is_ingest_token(token: str) -> bool:
+    return bool(token) and hmac.compare_digest(token, INGEST_TOKEN)
 TOKEN_EXPIRY_HOURS = 24
 
 ROLES = {
@@ -145,6 +169,14 @@ class TeamAuth:
 def _extract_token(authorization: str) -> str:
     """Strip 'Bearer ' prefix from an Authorization header value."""
     return authorization.removeprefix("Bearer ").strip()
+
+
+def require_ingest_auth(authorization: str = Header(default="")) -> dict:
+    """FastAPI dependency for event ingest: the extension's ingest token, or a user token."""
+    token = _extract_token(authorization)
+    if is_ingest_token(token):
+        return {"sub": "ingest", "role": "ingest"}
+    return require_auth(authorization)
 
 
 def require_auth(authorization: str = Header(default="")) -> dict:

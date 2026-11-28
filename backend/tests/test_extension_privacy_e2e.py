@@ -172,6 +172,7 @@ def test_no_secret_leaves_the_browser(servers, tmp_path):
                     await _stateReady;
                     state.allowlistedDomains = ['127.0.0.1'];
                     state.backendUrl = backendUrl;
+                    state.ingestToken = 'stub-backend-token';
                     await chrome.storage.local.set({allowlistedDomains: state.allowlistedDomains, backendUrl});
                     await clearAllEvents();
                 }""",
