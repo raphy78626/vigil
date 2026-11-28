@@ -3,434 +3,451 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Vigil — AI QA Automation Platform</title>
+    <title>Vigil — passive QA that writes its own tests</title>
+    <meta name="description" content="Vigil records your team's browser sessions, names the journeys inside them, and exports Playwright tests that heal themselves when the UI changes.">
+    <meta name="theme-color" content="#f6f6f3">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='8.5' fill='none' stroke='%231f43cc' stroke-width='2.2'/%3E%3Ccircle cx='12' cy='12' r='2.9' fill='%231f43cc'/%3E%3C/svg%3E">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-    <header>
-        <div class="header-content">
-            <h1>Vigil</h1>
-            <p class="subtitle">AI QA Automation Platform</p>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="topbar">
+        <div class="topbar-brand">
+            <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                <circle cx="12" cy="12" r="2.4" fill="currentColor"/>
+                <path d="M12 1.2v3M12 19.8v3M1.2 12h3M19.8 12h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            <span class="wordmark">Vigil</span>
+            <span class="brand-note">passive QA</span>
         </div>
-        <div id="stats" class="stats-bar"></div>
-        <button class="tour-start-btn" onclick="startTour()" title="Start guided tour">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1ZM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm6.5-3a1.5 1.5 0 0 0-1.12.488.75.75 0 0 1-1.111-1.008A3 3 0 1 1 8 8.75a.75.75 0 0 1-.75-.75v-1a.75.75 0 0 1 1.5 0v.32A1.5 1.5 0 0 0 6.5 5ZM8 12a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></svg>
-            Tour
-        </button>
+
+        <div id="stats" class="stats-bar" aria-label="Capture statistics"></div>
+
+        <div class="topbar-actions">
+            <span id="llm-provider-badge" class="llm-badge inactive">checking</span>
+            <button class="btn btn-quiet btn-sm tour-start-btn" onclick="startTour()" title="Start the guided tour">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.2 9.1a1.9 1.9 0 1 1 2.4 1.83c-.55.18-.85.6-.85 1.17v.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="11.9" cy="15.9" r="1" fill="currentColor"/></svg>
+                Tour
+            </button>
+            <button class="icon-btn" onclick="openSettingsModal()" aria-label="LLM settings" title="LLM settings">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h9M17 17h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="15" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="15" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+            </button>
+        </div>
     </header>
 
-    <main>
-        <!-- Hero / Project Explanation Section -->
-        <section class="hero-section">
-            <div class="hero-bg">
-                <svg width="100%" height="100%" viewBox="0 0 800 250" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-                    <defs>
-                        <linearGradient id="glow" x1="0%" y1="0%" x2="100%" y2="0%">
-                            <stop offset="0%" stop-color="rgba(94, 106, 210, 0)" />
-                            <stop offset="50%" stop-color="#5e6ad2" />
-                            <stop offset="100%" stop-color="rgba(94, 106, 210, 0)" />
-                        </linearGradient>
-                        <filter id="blur" x="-20%" y="-20%" width="140%" height="140%">
-                            <feGaussianBlur stdDeviation="4" />
-                        </filter>
-                    </defs>
-                    
-                    <!-- Base Grid / Network Paths -->
-                    <path d="M -100 125 C 100 125, 200 185, 400 125 C 600 65, 700 125, 900 125" fill="none" stroke="var(--border)" stroke-width="1" />
-                    <path d="M -100 125 C 100 125, 200 65, 400 125 C 600 185, 700 125, 900 125" fill="none" stroke="var(--border)" stroke-width="1" />
-                    
-                    <!-- Animated Flow Paths -->
-                    <g class="anim-group" style="animation-delay: 0s;">
-                        <path class="anim-path" d="M -100 125 C 100 125, 200 185, 400 125 C 600 65, 700 125, 900 125" fill="none" stroke="url(#glow)" stroke-width="4" filter="url(#blur)" />
-                        <path class="anim-path-core" d="M -100 125 C 100 125, 200 185, 400 125 C 600 65, 700 125, 900 125" fill="none" stroke="#ffffff" stroke-width="1.5" />
-                    </g>
-                    
-                    <g class="anim-group" style="animation-delay: 3s;">
-                        <path class="anim-path" d="M -100 125 C 100 125, 200 65, 400 125 C 600 185, 700 125, 900 125" fill="none" stroke="url(#glow)" stroke-width="4" filter="url(#blur)" />
-                        <path class="anim-path-core" d="M -100 125 C 100 125, 200 65, 400 125 C 600 185, 700 125, 900 125" fill="none" stroke="#ffffff" stroke-width="1.5" />
-                    </g>
+    <div class="shell">
+        <nav class="rail" aria-label="Sections">
+            <a href="#journeys">Journeys</a>
+            <a href="#review">Review</a>
+            <a href="#runs">Runs</a>
+            <a href="#suites">Suites</a>
+            <a href="#tools">Tools</a>
+            <a href="#capture">Capture</a>
+            <a href="#ask">Ask</a>
+            <a href="#coverage">Coverage</a>
+        </nav>
 
-                    <!-- Connection Nodes -->
-                    <circle cx="150" cy="155" r="4" fill="var(--bg)" stroke="var(--border)" stroke-width="2" class="anim-node" style="animation-delay: 1s;" />
-                    <circle cx="150" cy="95" r="4" fill="var(--bg)" stroke="var(--border)" stroke-width="2" class="anim-node" style="animation-delay: 4s;" />
-                    
-                    <circle cx="400" cy="125" r="6" fill="var(--bg)" stroke="var(--brand)" stroke-width="2" class="anim-node-main" />
-                    
-                    <circle cx="650" cy="95" r="4" fill="var(--bg)" stroke="var(--border)" stroke-width="2" class="anim-node" style="animation-delay: 2.5s;" />
-                    <circle cx="650" cy="155" r="4" fill="var(--bg)" stroke="var(--border)" stroke-width="2" class="anim-node" style="animation-delay: 5.5s;" />
-                </svg>
-            </div>
-            <div class="hero-content">
-                <div class="hero-badge">✨ Next-Generation QA Automation</div>
-                <h2 class="hero-title">Vigil</h2>
-                <p class="hero-desc">
-                    The AI-powered QA automation platform that never sleeps. Vigil replaces fragile scripts with AI-driven intent. 
-                    It autonomously explores your applications, captures user journeys, and generates deterministic tests 
-                    &mdash; then heals them when your UI changes.
-                </p>
-                
-                <div class="hero-carousel-container">
-                    <button class="carousel-btn prev-btn" onclick="moveCarousel(-1)">&#10094;</button>
-                    <div class="hero-carousel-track" id="hero-carousel">
-                        <!-- Slide 1 -->
-                        <div class="carousel-slide active">
-                            <div class="slide-icon">&#127758;</div>
-                            <div class="slide-text">
-                                <h3>Autonomous Explorer</h3>
-                                <p>Provide a URL, and our AI agent systematically crawls, interacts, and maps every flow in your app without human guidance.</p>
-                            </div>
-                        </div>
-                        <!-- Slide 2 -->
-                        <div class="carousel-slide">
-                            <div class="slide-icon">&#128376;</div>
-                            <div class="slide-text">
-                                <h3>Semantic Capture</h3>
-                                <p>Chrome extension captures your natural browsing (clicks, typing) and groups them into logical functional journeys.</p>
-                            </div>
-                        </div>
-                        <!-- Slide 3 -->
-                        <div class="carousel-slide">
-                            <div class="slide-icon">&#129656;</div>
-                            <div class="slide-text">
-                                <h3>Vision Auto-Healing</h3>
-                                <p>When a test breaks, the LLM analyzes the DOM and screenshot to find the new element location and patches the test code instantly.</p>
-                            </div>
-                        </div>
-                        <!-- Slide 4 -->
-                        <div class="carousel-slide">
-                            <div class="slide-icon">&#9997;</div>
-                            <div class="slide-text">
-                                <h3>NL Test Generation</h3>
-                                <p>Write "Log in and checkout" in plain English, and our AI generates robust Playwright test code automatically.</p>
-                            </div>
-                        </div>
-                        <!-- Slide 5 -->
-                        <div class="carousel-slide">
-                            <div class="slide-icon">&#128269;</div>
-                            <div class="slide-text">
-                                <h3>Root Cause Analysis</h3>
-                                <p>Analyzes failures across test runs to identify flaky tests, common failure patterns, and suggests root cause fixes.</p>
-                            </div>
-                        </div>
+        <main id="main">
+            <h1 class="sr-only">Vigil — passive QA console</h1>
+
+            <!-- How it works -->
+            <section class="hero-section">
+                <p class="hero-desc">Your team browses the app. Vigil names what they did and writes the tests for it.</p>
+                <ol class="pipeline">
+                    <li class="pipeline-step">
+                        <span class="pipeline-index">01</span>
+                        <span class="pipeline-name">Capture</span>
+                        <span class="pipeline-note">Chrome extension, redacted at the source</span>
+                    </li>
+                    <li class="pipeline-step">
+                        <span class="pipeline-index">02</span>
+                        <span class="pipeline-name">Cluster</span>
+                        <span class="pipeline-note">Events grouped into named journeys</span>
+                    </li>
+                    <li class="pipeline-step">
+                        <span class="pipeline-index">03</span>
+                        <span class="pipeline-name">Export</span>
+                        <span class="pipeline-note">Playwright, Cypress or Selenium</span>
+                    </li>
+                    <li class="pipeline-step">
+                        <span class="pipeline-index">04</span>
+                        <span class="pipeline-name">Heal</span>
+                        <span class="pipeline-note">Six selector strategies, then the model</span>
+                    </li>
+                </ol>
+            </section>
+
+            <!-- Journeys -->
+            <section class="journeys-section" id="journeys">
+                <div class="section-header">
+                    <div class="section-title">
+                        <h2>Journeys</h2>
+                        <span class="section-note">what Vigil believes your team did</span>
                     </div>
-                    <button class="carousel-btn next-btn" onclick="moveCarousel(1)">&#10095;</button>
+                    <div class="filters">
+                        <label class="field-label sr-only" for="domain-filter">Filter by domain</label>
+                        <select id="domain-filter">
+                            <option value="">All domains</option>
+                        </select>
+                    </div>
                 </div>
-                
-                <div class="carousel-dots" id="carousel-dots">
-                    <span class="dot active" onclick="setCarousel(0)"></span>
-                    <span class="dot" onclick="setCarousel(1)"></span>
-                    <span class="dot" onclick="setCarousel(2)"></span>
-                    <span class="dot" onclick="setCarousel(3)"></span>
-                    <span class="dot" onclick="setCarousel(4)"></span>
+                <div id="journeys-list" class="journeys-list">
+                    <p class="empty-state">Nothing captured yet. Upload an events file below, or run <code>python -m testai demo</code>.</p>
                 </div>
-            </div>
-        </section>
+            </section>
 
-        <!-- Upload Section -->
-        <section class="upload-section">
-            <h2>Import Captured Events</h2>
-            <p class="section-desc">Export events from the Chrome extension, then upload the JSON file here to discover journeys.</p>
-            <div class="upload-row">
-                <label class="upload-label" for="file-upload">
-                    <span class="upload-icon">+</span>
-                    <span id="file-name">Choose JSON file...</span>
-                </label>
-                <input type="file" id="file-upload" accept=".json" hidden>
-                <button class="btn btn-primary" id="upload-btn" disabled>Process Events</button>
-            </div>
-            <div id="upload-status" class="upload-status hidden"></div>
-        </section>
-
-        <!-- Chat Section -->
-        <section class="chat-section">
-            <h2>Ask about your testing</h2>
-            <div id="chat-messages" class="chat-messages">
-                <div class="message bot">
-                    What would you like to know? Try: "checkout", "login", or "What did QA cover?"
+            <!-- Review queue -->
+            <section class="review-section" id="review">
+                <div class="section-header">
+                    <div class="section-title">
+                        <h2>Review queue</h2>
+                        <span class="section-note">labels waiting on a human</span>
+                    </div>
+                    <button class="btn btn-quiet btn-sm" onclick="openHITLConfigModal()">Auto-approve threshold</button>
                 </div>
-            </div>
-            <form id="chat-form" class="chat-input">
-                <input type="text" id="chat-input" placeholder="Search journeys..." autocomplete="off">
-                <button type="submit">Ask</button>
-            </form>
-        </section>
 
-        <!-- Journeys Section -->
-        <section class="journeys-section">
-            <div class="section-header">
-                <h2>Discovered Journeys</h2>
-                <div class="filters">
-                    <select id="domain-filter">
-                        <option value="">All Domains</option>
-                    </select>
+                <div id="review-stats-bar" class="review-stats-bar"></div>
+
+                <div class="review-filters">
+                    <div class="filter-pair">
+                        <label class="field-label sr-only" for="review-status-filter">Status</label>
+                        <select id="review-status-filter" onchange="loadReviewQueue()">
+                            <option value="pending_review">Pending review</option>
+                            <option value="">All statuses</option>
+                            <option value="auto_approved">Auto-approved</option>
+                            <option value="approved">Approved</option>
+                            <option value="rejected">Rejected</option>
+                        </select>
+                        <label class="field-label sr-only" for="review-domain-filter">Domain</label>
+                        <select id="review-domain-filter" onchange="loadReviewQueue()">
+                            <option value="">All domains</option>
+                        </select>
+                    </div>
+                    <div class="review-batch-actions">
+                        <label class="review-select-all-label">
+                            <input type="checkbox" id="review-select-all" onchange="toggleSelectAllReviews(this.checked)">
+                            <span>Select all</span>
+                        </label>
+                        <button class="btn btn-outline btn-sm" id="batch-approve-btn" onclick="batchApproveSelected()" disabled>Approve selected</button>
+                    </div>
                 </div>
-            </div>
-            <div id="journeys-list" class="journeys-list">
-                <p class="empty-state">No journeys discovered yet.<br>Upload captured events or run: <code>python -m testai.demo</code></p>
-            </div>
-        </section>
 
-        <!-- Review Queue Section -->
-        <section class="review-section">
-            <div class="section-header">
-                <h2>Review Queue</h2>
-                <button class="btn btn-outline btn-sm" onclick="openHITLConfigModal()">&#9881; Config</button>
-            </div>
-            <div id="review-stats-bar" class="review-stats-bar"></div>
-            <div class="review-filters">
-                <select id="review-status-filter" onchange="loadReviewQueue()">
-                    <option value="pending_review">Pending Review</option>
-                    <option value="">All Statuses</option>
-                    <option value="auto_approved">Auto-Approved</option>
-                    <option value="approved">Human Approved</option>
-                    <option value="rejected">Rejected</option>
-                </select>
-                <select id="review-domain-filter" onchange="loadReviewQueue()">
-                    <option value="">All Domains</option>
-                </select>
-                <div class="review-batch-actions">
-                    <label class="review-select-all-label">
-                        <input type="checkbox" id="review-select-all" onchange="toggleSelectAllReviews(this.checked)">
-                        <span>Select All</span>
+                <div id="review-queue-list" class="review-queue-list">
+                    <p class="empty-state">Loading review queue…</p>
+                </div>
+            </section>
+
+            <!-- Runs -->
+            <section class="runs-section" id="runs">
+                <div class="section-header">
+                    <div class="section-title">
+                        <h2>Runs</h2>
+                        <span class="section-note">replays against a live URL</span>
+                    </div>
+                    <div id="run-stats" class="run-stats-bar"></div>
+                </div>
+                <div id="runs-list" class="runs-list">
+                    <p class="empty-state">No runs yet. Replay a journey and the result lands here.</p>
+                </div>
+            </section>
+
+            <!-- Suites -->
+            <section class="suites-section" id="suites">
+                <div class="section-header">
+                    <div class="section-title">
+                        <h2>Suites <span id="candidate-badge" class="count-badge hidden"></span></h2>
+                        <span class="section-note">approved runs, grouped for CI</span>
+                    </div>
+                    <button class="btn btn-quiet btn-sm" onclick="createSuitePrompt()">New suite</button>
+                </div>
+                <div id="suite-candidates" class="suite-candidates"></div>
+                <div id="suites-list" class="runs-list">
+                    <p class="empty-state">No suites yet. Green replay runs arrive in the candidate inbox, and you approve them into a suite.</p>
+                </div>
+            </section>
+
+            <!-- Tools -->
+            <section class="ai-section" id="tools">
+                <div class="section-header">
+                    <div class="section-title">
+                        <h2>Tools</h2>
+                        <span class="section-note">one-off jobs that need a URL or a sentence</span>
+                    </div>
+                </div>
+                <div class="ai-cards">
+                    <button class="ai-card ai-card-explorer" onclick="openExplorerModal()">
+                        <svg class="ai-card-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M15.2 8.8 13 13l-4.2 2.2L11 11z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                        <span class="ai-card-title">Explore a site</span>
+                        <span class="ai-card-desc">Crawl a URL and return every flow it finds</span>
+                    </button>
+                    <button class="ai-card" onclick="openNLTestModal()">
+                        <svg class="ai-card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5 14.8 8.7a2.1 2.1 0 0 0-3-3L1 16.5v3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M16 4h5M18.5 1.5v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                        <span class="ai-card-title">Write a test</span>
+                        <span class="ai-card-desc">Describe a flow in English, get Playwright</span>
+                    </button>
+                    <button class="ai-card" onclick="openRCAModal()">
+                        <svg class="ai-card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.5 8.5 11l4 3.6L21 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 5H21v5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <span class="ai-card-title">Find the pattern</span>
+                        <span class="ai-card-desc">Group recent failures into causes and flakes</span>
+                    </button>
+                    <button class="ai-card" onclick="openCIModal()">
+                        <svg class="ai-card-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="18" cy="18" r="2.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8.6 6H15a3 3 0 0 1 3 3v6.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                        <span class="ai-card-title">Ship to CI</span>
+                        <span class="ai-card-desc">Generate a GitHub Actions workflow</span>
+                    </button>
+                    <button class="ai-card" onclick="openAuditModal()">
+                        <svg class="ai-card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h9.5L20 8v12.5H6z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9.5 13.5l2 2 4-4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <span class="ai-card-title">Audit a page</span>
+                        <span class="ai-card-desc">Usability, accessibility, performance, stack</span>
+                    </button>
+                    <button class="ai-card" onclick="openSettingsModal()">
+                        <svg class="ai-card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h9M17 17h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="15" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="9" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="15" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+                        <span class="ai-card-title">Model settings</span>
+                        <span class="ai-card-desc">Choose the provider behind healing and labelling</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Capture -->
+            <section class="capture-section" id="capture">
+                <div class="section-header">
+                    <div class="section-title">
+                        <h2>Capture</h2>
+                        <span class="section-note">export from the extension, then import here</span>
+                    </div>
+                </div>
+                <div class="upload-row">
+                    <label class="upload-label" for="file-upload">
+                        <svg class="upload-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+                        <span id="file-name">Choose a JSON events file</span>
                     </label>
-                    <button class="btn btn-outline btn-sm" id="batch-approve-btn" onclick="batchApproveSelected()" disabled>Batch Approve</button>
+                    <input type="file" id="file-upload" accept=".json" hidden>
+                    <button class="btn btn-primary" id="upload-btn" disabled>Process events</button>
                 </div>
-            </div>
-            <div id="review-queue-list" class="review-queue-list">
-                <p class="empty-state">Loading review queue...</p>
-            </div>
-        </section>
+                <div id="upload-status" class="upload-status hidden"></div>
+            </section>
 
-        <!-- Run History Section -->
-        <section class="runs-section">
-            <div class="section-header">
-                <h2>Test Run History</h2>
-                <div id="run-stats" class="run-stats-bar"></div>
-            </div>
-            <div id="runs-list" class="runs-list">
-                <p class="empty-state">No test runs yet. Replay a journey to see results here.</p>
-            </div>
-        </section>
+            <!-- Ask -->
+            <section class="chat-section" id="ask">
+                <div class="section-header">
+                    <div class="section-title">
+                        <h2>Ask</h2>
+                        <span class="section-note">questions about what was captured</span>
+                    </div>
+                </div>
+                <div id="chat-messages" class="chat-messages">
+                    <div class="message bot">Ask what QA covers, or search a name: “checkout”, “login”, “what did QA cover?”</div>
+                </div>
+                <form id="chat-form" class="chat-input">
+                    <label class="field-label sr-only" for="chat-input">Ask about your testing</label>
+                    <input type="text" id="chat-input" placeholder="Search journeys…" autocomplete="off">
+                    <button type="submit" class="btn btn-primary">Ask</button>
+                </form>
+            </section>
 
-        <!-- Test Suites Section -->
-        <section class="suites-section">
-            <div class="section-header">
-                <h2>Test Suites <span id="candidate-badge" class="llm-badge hidden" style="background:var(--brand,#5e6ad2);color:#fff"></span></h2>
-                <button class="btn btn-outline btn-sm" onclick="createSuitePrompt()">+ New Suite</button>
-            </div>
-            <div id="suite-candidates" style="margin-bottom:1rem"></div>
-            <div id="suites-list" class="runs-list">
-                <p class="empty-state">No suites yet. Clean green replay runs land in the candidate inbox automatically — approve them into a suite.</p>
-            </div>
-        </section>
+            <!-- Coverage -->
+            <section class="coverage-section" id="coverage">
+                <div class="section-header">
+                    <div class="section-title">
+                        <h2>Coverage</h2>
+                        <span class="section-note">journeys found per domain</span>
+                    </div>
+                </div>
+                <div id="coverage-grid" class="coverage-grid"></div>
+            </section>
+        </main>
+    </div>
 
-        <!-- AI Features Section -->
-        <section class="ai-section">
-            <div class="section-header">
-                <h2>AI Features</h2>
-                <span id="llm-provider-badge" class="llm-badge">not configured</span>
-            </div>
-            <div class="ai-cards">
-                <div class="ai-card ai-card-explorer" onclick="openExplorerModal()">
-                    <div class="ai-card-icon">&#127758;</div>
-                    <div class="ai-card-title">AI Explorer</div>
-                    <div class="ai-card-desc">Autonomously discover all app flows — just give it a URL</div>
-                </div>
-                <div class="ai-card" onclick="openNLTestModal()">
-                    <div class="ai-card-icon">&#9997;</div>
-                    <div class="ai-card-title">Generate Test</div>
-                    <div class="ai-card-desc">Create a Playwright test from a plain-English description</div>
-                </div>
-                <div class="ai-card" onclick="openRCAModal()">
-                    <div class="ai-card-icon">&#128269;</div>
-                    <div class="ai-card-title">Root Cause Analysis</div>
-                    <div class="ai-card-desc">Analyze failure patterns and find flaky tests</div>
-                </div>
-                <div class="ai-card" onclick="openCIModal()">
-                    <div class="ai-card-icon">&#9881;</div>
-                    <div class="ai-card-title">CI/CD Pipeline</div>
-                    <div class="ai-card-desc">Generate GitHub Actions workflow for automated test runs</div>
-                </div>
-                <div class="ai-card" onclick="openAuditModal()">
-                    <div class="ai-card-icon">&#128203;</div>
-                    <div class="ai-card-title">Site Audit</div>
-                    <div class="ai-card-desc">AI-powered quality assessment — usability, a11y, performance, tech stack</div>
-                </div>
-                <div class="ai-card" onclick="openSettingsModal()">
-                    <div class="ai-card-icon">&#128736;</div>
-                    <div class="ai-card-title">LLM Settings</div>
-                    <div class="ai-card-desc">Configure OpenAI, Claude, Gemini, OpenRouter, NVIDIA, or Ollama</div>
-                </div>
-            </div>
-        </section>
-
-        <!-- Coverage Section -->
-        <section class="coverage-section">
-            <h2>Coverage Overview</h2>
-            <div id="coverage-grid" class="coverage-grid"></div>
-        </section>
-    </main>
-
-    <!-- LLM Settings Modal -->
-    <div id="settings-modal" class="modal hidden">
+    <!-- ══ Settings ══ -->
+    <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div class="modal-content modal-settings">
-            <button class="modal-close" onclick="closeSettingsModal()">&times;</button>
-            <h2>LLM Provider Settings</h2>
-            <p class="section-desc">Connect a cloud LLM for smarter auto-healing (with vision), assertion generation, NL test creation, and root cause analysis.</p>
+            <button class="modal-close" onclick="closeSettingsModal()" aria-label="Close">&times;</button>
+            <header class="modal-head">
+                <h2 id="settings-title">Model settings</h2>
+                <p class="section-desc">The provider behind labelling, healing, assertions and root cause analysis.</p>
+            </header>
 
             <div class="settings-form">
-                <label class="replay-label">Provider</label>
-                <select id="settings-provider" class="settings-select" onchange="onProviderChange()">
-                    <option value="ollama">Ollama — Local, free, no API key</option>
-                </select>
-
-                <div id="settings-key-row" class="settings-key-row hidden">
-                    <label class="replay-label">API Key</label>
-                    <input type="password" id="settings-api-key" class="replay-url-input" placeholder="sk-... / claude-... / your-key">
+                <div class="form-row">
+                    <label class="field-label" for="settings-provider">Provider</label>
+                    <select id="settings-provider" class="settings-select" onchange="onProviderChange()">
+                        <option value="ollama">Ollama — local, free, no API key</option>
+                    </select>
                 </div>
 
-                <label class="replay-label" style="margin-top:0.75rem">Model</label>
-                <select id="settings-model" class="settings-select"></select>
+                <div id="settings-key-row" class="form-row hidden">
+                    <label class="field-label" for="settings-api-key">API key</label>
+                    <input type="password" id="settings-api-key" class="text-input" placeholder="sk-… / your-key" autocomplete="off">
+                </div>
+
+                <div class="form-row">
+                    <label class="field-label" for="settings-model">Model</label>
+                    <select id="settings-model" class="settings-select"></select>
+                </div>
 
                 <div class="settings-actions">
                     <button class="btn btn-primary" onclick="saveLLMSettings()">Save</button>
-                    <button class="btn btn-outline btn-sm" onclick="testLLMConnection()">Test Connection</button>
-                    <span id="settings-status" class="settings-status"></span>
+                    <button class="btn btn-outline btn-sm" onclick="testLLMConnection()">Test connection</button>
+                    <span id="settings-status" class="settings-status" role="status"></span>
                 </div>
             </div>
 
-            <hr style="border:none;border-top:1px solid var(--border,#2a2a3a);margin:1.25rem 0">
-            <h2 style="font-size:1.1rem">Channel Notifications</h2>
-            <p class="section-desc">Post run results into a Slack or Teams channel via an incoming-webhook URL. Outbound-only — no bot install needed.</p>
-            <div id="connectors-list" style="margin-bottom:0.75rem"></div>
-            <div class="settings-form" style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center">
-                <select id="conn-platform" class="settings-select" style="width:auto">
+            <hr class="rule">
+
+            <header class="modal-head">
+                <h2 class="modal-subtitle">Channel notifications</h2>
+                <p class="section-desc">Post run results to Slack or Teams with an incoming webhook. Outbound only, no bot install.</p>
+            </header>
+            <div id="connectors-list" class="connectors-list"></div>
+            <div class="connector-form">
+                <label class="field-label sr-only" for="conn-platform">Platform</label>
+                <select id="conn-platform" class="settings-select compact">
                     <option value="slack">Slack</option>
                     <option value="teams">Teams</option>
                 </select>
-                <input type="text" id="conn-url" class="replay-url-input" placeholder="https://hooks.slack.com/services/… or Teams workflow URL" style="flex:1;min-width:220px">
-                <select id="conn-notify-on" class="settings-select" style="width:auto">
+                <label class="field-label sr-only" for="conn-url">Webhook URL</label>
+                <input type="text" id="conn-url" class="text-input grow" placeholder="https://hooks.slack.com/services/…">
+                <label class="field-label sr-only" for="conn-notify-on">When to post</label>
+                <select id="conn-notify-on" class="settings-select compact">
                     <option value="failed">On failure</option>
                     <option value="red_verdict">Failure or red verdict</option>
                     <option value="all">Every run</option>
                 </select>
                 <button class="btn btn-primary btn-sm" onclick="addConnector()">Add</button>
-                <span id="connector-status" class="settings-status"></span>
+                <span id="connector-status" class="settings-status" role="status"></span>
+            </div>
+
+            <hr class="rule">
+
+            <header class="modal-head">
+                <h2 class="modal-subtitle">Browser extension</h2>
+                <p class="section-desc">Paste this ingest token into the Vigil extension popup so “Flush to backend” can upload. It only allows sending events, and it doesn't expire.</p>
+            </header>
+            <div class="connector-form">
+                <label class="field-label sr-only" for="ingest-token">Ingest token</label>
+                <input type="password" id="ingest-token" class="text-input grow" readonly autocomplete="off">
+                <button class="btn btn-primary btn-sm" onclick="copyIngestToken()">Copy</button>
+                <span id="ingest-token-status" class="settings-status" role="status"></span>
             </div>
         </div>
     </div>
 
-    <!-- NL Test Generator Modal -->
-    <div id="nl-test-modal" class="modal hidden">
-        <div class="modal-content modal-replay">
-            <button class="modal-close" onclick="closeNLTestModal()">&times;</button>
-            <h2>Generate Test from Description</h2>
-            <p class="section-desc">Describe what you want to test in plain English. The AI will generate a complete Playwright test.</p>
+    <!-- ══ NL test ══ -->
+    <div id="nl-test-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="nl-title">
+        <div class="modal-content modal-wide">
+            <button class="modal-close" onclick="closeNLTestModal()" aria-label="Close">&times;</button>
+            <header class="modal-head">
+                <h2 id="nl-title">Write a test from a description</h2>
+                <p class="section-desc">Describe the flow in plain English. You get a complete Playwright test.</p>
+            </header>
 
-            <label class="replay-label">Base URL</label>
-            <input type="text" id="nl-base-url" class="replay-url-input" placeholder="https://your-app.example.com" style="margin-bottom:0.75rem">
+            <div class="form-row">
+                <label class="field-label" for="nl-base-url">Base URL</label>
+                <input type="text" id="nl-base-url" class="text-input" placeholder="https://your-app.example.com">
+            </div>
+            <div class="form-row">
+                <label class="field-label" for="nl-description">What should the test do?</label>
+                <textarea id="nl-description" class="text-input textarea" rows="4" placeholder="Log in with valid credentials, open the dashboard, and check the welcome message is shown"></textarea>
+            </div>
 
-            <label class="replay-label">Test Description</label>
-            <textarea id="nl-description" class="nl-textarea" rows="4" placeholder="e.g. Log in with valid credentials, navigate to the dashboard, and verify the welcome message is shown"></textarea>
+            <div class="settings-actions">
+                <button class="btn btn-primary" onclick="generateNLTest()">Generate test</button>
+                <button id="nl-download-btn" class="btn btn-outline btn-sm hidden" onclick="downloadNLTest()">Download .py</button>
+            </div>
 
-            <button class="btn btn-primary" style="margin-top:0.75rem" onclick="generateNLTest()">Generate Test</button>
-
-            <div class="replay-terminal" style="margin-top:0.75rem">
+            <div class="replay-terminal">
                 <div class="terminal-bar">
                     <span class="term-dot red"></span><span class="term-dot yellow"></span><span class="term-dot green"></span>
                     <span class="terminal-title">generated test</span>
                 </div>
-                <div id="nl-output" class="terminal-body" style="min-height:200px">
-                    <span class="term-dim">Describe your test above and click Generate...</span>
+                <div id="nl-output" class="terminal-body">
+                    <span class="term-dim">Describe a flow above, then generate.</span>
                 </div>
             </div>
-            <button id="nl-download-btn" class="btn btn-outline btn-sm hidden" style="margin-top:0.5rem" onclick="downloadNLTest()">Download .py</button>
         </div>
     </div>
 
-    <!-- RCA Modal -->
-    <div id="rca-modal" class="modal hidden">
-        <div class="modal-content modal-replay">
-            <button class="modal-close" onclick="closeRCAModal()">&times;</button>
-            <h2>Root Cause Analysis</h2>
-            <p class="section-desc">AI analyzes your recent test failures to find patterns, flaky tests, and suggest fixes.</p>
-
-            <button class="btn btn-primary" onclick="runRCA()">Analyze Failures</button>
-
-            <div id="rca-output" class="rca-output" style="margin-top:1rem">
-                <span class="term-dim">Click Analyze to inspect recent failures...</span>
+    <!-- ══ RCA ══ -->
+    <div id="rca-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rca-title">
+        <div class="modal-content modal-wide">
+            <button class="modal-close" onclick="closeRCAModal()" aria-label="Close">&times;</button>
+            <header class="modal-head">
+                <h2 id="rca-title">Find the pattern</h2>
+                <p class="section-desc">Reads recent failures and groups them into causes, flakes and fixes.</p>
+            </header>
+            <div class="settings-actions">
+                <button class="btn btn-primary" onclick="runRCA()">Analyze failures</button>
+            </div>
+            <div id="rca-output" class="rca-output">
+                <span class="term-dim">Nothing analyzed yet.</span>
             </div>
         </div>
     </div>
 
-    <!-- AI Explorer Modal -->
-    <div id="explorer-modal" class="modal hidden">
-        <div class="modal-content modal-explorer">
-            <button class="modal-close" onclick="closeExplorerModal()">&times;</button>
-            <div class="explorer-header">
-                <span class="explorer-icon">&#127758;</span>
+    <!-- ══ Explorer ══ -->
+    <div id="explorer-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="explorer-title">
+        <div class="modal-content modal-wide">
+            <button class="modal-close" onclick="closeExplorerModal()" aria-label="Close">&times;</button>
+            <header class="modal-head explorer-header">
                 <div>
-                    <h2>AI Explorer</h2>
-                    <p class="section-desc">Autonomously explore any web app and discover all user flows</p>
+                    <h2 id="explorer-title">Explore a site</h2>
+                    <p class="section-desc">Give it a URL. The agent walks the app and returns the flows it found.</p>
                 </div>
                 <span id="explorer-session-status" class="explorer-status hidden"></span>
-            </div>
+            </header>
 
             <div id="explorer-config" class="explorer-config">
-                <label class="replay-label">Target URL</label>
-                <input type="text" id="explorer-url" class="replay-url-input"
-                       placeholder="https://your-app.example.com">
+                <div class="form-row">
+                    <label class="field-label" for="explorer-url">Target URL</label>
+                    <input type="text" id="explorer-url" class="text-input" placeholder="https://your-app.example.com">
+                </div>
 
                 <div class="explorer-options">
                     <div class="explorer-option-group">
-                        <label class="replay-label">Strategy</label>
+                        <label class="field-label" for="explorer-strategy">Strategy</label>
                         <select id="explorer-strategy" class="settings-select">
-                            <option value="bfs">Breadth-First (wide coverage)</option>
-                            <option value="dfs">Depth-First (deep flows)</option>
+                            <option value="bfs">Breadth first — wide coverage</option>
+                            <option value="dfs">Depth first — deep flows</option>
                         </select>
                     </div>
                     <div class="explorer-option-group">
-                        <label class="replay-label">Max Pages</label>
+                        <label class="field-label" for="explorer-max-pages">Max pages <span id="max-pages-val" class="range-val">30</span></label>
                         <input type="range" id="explorer-max-pages" min="5" max="100" value="30"
                                oninput="document.getElementById('max-pages-val').textContent=this.value">
-                        <span id="max-pages-val" class="range-val">30</span>
                     </div>
                     <div class="explorer-option-group">
-                        <label class="replay-label">Time Limit (min)</label>
+                        <label class="field-label" for="explorer-max-time">Time limit, minutes <span id="max-time-val" class="range-val">10</span></label>
                         <input type="range" id="explorer-max-time" min="2" max="30" value="10"
                                oninput="document.getElementById('max-time-val').textContent=this.value">
-                        <span id="max-time-val" class="range-val">10</span>
                     </div>
                 </div>
 
-                <label class="replay-label" style="margin-top:0.75rem">QA Skills <span class="skills-hint">(shape the AI's curiosity)</span></label>
-                <div id="skills-grid" class="skills-grid">
-                    <!-- Populated by JS -->
+                <div class="form-row">
+                    <span class="field-label">QA skills <span class="field-hint">what the agent is curious about</span></span>
+                    <div id="skills-grid" class="skills-grid"></div>
                 </div>
                 <div class="skills-bundles">
-                    <span class="skills-bundle-label">Presets:</span>
-                    <button class="btn btn-outline btn-xs" onclick="applySkillBundle('quick_scan')">Quick Scan</button>
+                    <span class="skills-bundle-label">Presets</span>
+                    <button class="btn btn-outline btn-xs" onclick="applySkillBundle('quick_scan')">Quick scan</button>
                     <button class="btn btn-outline btn-xs" onclick="applySkillBundle('deep_qa')">Deep QA</button>
                     <button class="btn btn-outline btn-xs" onclick="applySkillBundle('security_focused')">Security</button>
                     <button class="btn btn-outline btn-xs" onclick="applySkillBundle('accessibility_audit')">Accessibility</button>
-                    <button class="btn btn-outline btn-xs" onclick="applySkillBundle('full_regression')">Full Regression</button>
+                    <button class="btn btn-outline btn-xs" onclick="applySkillBundle('full_regression')">Full regression</button>
                 </div>
 
-                <label class="replay-checkbox-label">
+                <label class="checkbox-row">
                     <input type="checkbox" id="explorer-headed" checked>
-                    <span>Show browser (headed mode)</span>
+                    <span>Show the browser while it explores</span>
                 </label>
 
-                <div class="settings-actions" style="margin-top:1rem">
-                    <button id="explorer-start-btn" class="btn btn-primary" onclick="startExploration()">
-                        &#127758; Start Exploring
-                    </button>
-                    <button id="explorer-stop-btn" class="btn btn-outline btn-sm hidden" onclick="stopExploration()">
-                        Stop
-                    </button>
+                <div class="settings-actions">
+                    <button id="explorer-start-btn" class="btn btn-primary" onclick="startExploration()">Start exploring</button>
+                    <button id="explorer-stop-btn" class="btn btn-outline btn-sm hidden" onclick="stopExploration()">Stop</button>
                 </div>
             </div>
 
@@ -460,98 +477,101 @@
             </div>
 
             <div id="explorer-results" class="explorer-results hidden">
-                <h3>Discovered Journeys</h3>
+                <h3 class="block-title">Flows found</h3>
                 <div id="explorer-journeys-list" class="explorer-journeys-list"></div>
-                <div class="settings-actions" style="margin-top:1rem">
-                    <button class="btn btn-primary" onclick="saveExplorerJourneys()">
-                        Save All Journeys
-                    </button>
-                    <span id="explorer-save-status" class="settings-status"></span>
+                <div class="settings-actions">
+                    <button class="btn btn-primary" onclick="saveExplorerJourneys()">Save all journeys</button>
+                    <span id="explorer-save-status" class="settings-status" role="status"></span>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- CI/CD Pipeline Modal -->
-    <div id="ci-modal" class="modal hidden">
-        <div class="modal-content modal-replay">
-            <button class="modal-close" onclick="closeCIModal()">&times;</button>
-            <h2>Generate CI/CD Pipeline</h2>
-            <p class="section-desc">Create a ready-to-use GitHub Actions workflow that runs your exported tests automatically on every push.</p>
+    <!-- ══ CI ══ -->
+    <div id="ci-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ci-title">
+        <div class="modal-content modal-wide">
+            <button class="modal-close" onclick="closeCIModal()" aria-label="Close">&times;</button>
+            <header class="modal-head">
+                <h2 id="ci-title">Ship to CI</h2>
+                <p class="section-desc">A GitHub Actions workflow that runs your exported tests on every push.</p>
+            </header>
 
-            <div class="replay-config">
-                <label class="replay-label">Framework</label>
-                <select id="ci-framework" class="settings-select">
-                    <option value="playwright">Playwright (Python)</option>
-                    <option value="cypress">Cypress (JavaScript)</option>
-                </select>
-
-                <label class="replay-label">Base URL</label>
-                <input type="text" id="ci-base-url" class="replay-url-input" placeholder="https://your-app.example.com">
-
-                <label class="replay-label">Schedule (cron, optional)</label>
-                <input type="text" id="ci-cron" class="replay-url-input" placeholder="0 6 * * 1-5 (Mon-Fri 6am UTC)">
-
-                <label class="replay-checkbox-label" style="margin-top:12px">
+            <div class="form-grid">
+                <div class="form-row">
+                    <label class="field-label" for="ci-framework">Framework</label>
+                    <select id="ci-framework" class="settings-select">
+                        <option value="playwright">Playwright (Python)</option>
+                        <option value="cypress">Cypress (JavaScript)</option>
+                    </select>
+                </div>
+                <div class="form-row">
+                    <label class="field-label" for="ci-base-url">Base URL</label>
+                    <input type="text" id="ci-base-url" class="text-input" placeholder="https://your-app.example.com">
+                </div>
+                <div class="form-row">
+                    <label class="field-label" for="ci-cron">Schedule <span class="field-hint">cron, optional</span></label>
+                    <input type="text" id="ci-cron" class="text-input" placeholder="0 6 * * 1-5">
+                </div>
+                <label class="checkbox-row">
                     <input type="checkbox" id="ci-auth">
                     <span>Requires authentication (auth.json)</span>
                 </label>
             </div>
 
-            <button class="btn btn-primary" style="margin-top:12px" onclick="generateCI()">Generate Workflow</button>
+            <div class="settings-actions">
+                <button class="btn btn-primary" onclick="generateCI()">Generate workflow</button>
+                <button id="ci-download-btn" class="btn btn-outline btn-sm hidden" onclick="downloadCI()">Download .yml</button>
+            </div>
 
-            <div class="replay-terminal" style="margin-top:16px">
+            <div class="replay-terminal">
                 <div class="terminal-bar">
                     <span class="term-dot red"></span><span class="term-dot yellow"></span><span class="term-dot green"></span>
                     <span class="terminal-title">.github/workflows/vigil.yml</span>
                 </div>
-                <div id="ci-output" class="terminal-body" style="min-height:200px">
-                    <span class="term-dim">Configure options above and click Generate...</span>
+                <div id="ci-output" class="terminal-body">
+                    <span class="term-dim">Set the options above, then generate.</span>
                 </div>
             </div>
-            <button id="ci-download-btn" class="btn btn-outline btn-sm hidden" style="margin-top:8px" onclick="downloadCI()">Download .yml</button>
         </div>
     </div>
 
-    <!-- Journey Detail Modal -->
-    <div id="journey-modal" class="modal hidden">
-        <div class="modal-content" style="max-width: 720px">
-            <button class="modal-close" onclick="closeModal()">&times;</button>
+    <!-- ══ Journey detail ══ -->
+    <div id="journey-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="journey-modal-title">
+        <div class="modal-content">
+            <button class="modal-close" onclick="closeModal()" aria-label="Close">&times;</button>
             <div id="modal-body"></div>
         </div>
     </div>
 
-    <!-- Replay Modal -->
-    <div id="replay-modal" class="modal hidden">
-        <div class="modal-content modal-replay">
-            <button class="modal-close" onclick="closeReplayModal()">&times;</button>
+    <!-- ══ Replay ══ -->
+    <div id="replay-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="replay-title">
+        <div class="modal-content modal-wide">
+            <button class="modal-close" onclick="closeReplayModal()" aria-label="Close">&times;</button>
             <input type="hidden" id="replay-journey-id">
 
-            <div class="replay-header">
-                <span class="replay-icon">▶</span>
+            <header class="modal-head replay-header">
                 <div>
-                    <h2 id="replay-title">Replay Journey</h2>
-                    <p class="section-desc">Run the captured QA session against any URL</p>
+                    <h2 id="replay-title">Replay journey</h2>
+                    <p class="section-desc">Run the captured session against any environment.</p>
                 </div>
                 <span id="replay-status" class="replay-status hidden"></span>
-            </div>
+            </header>
 
             <div class="replay-config">
-                <label class="replay-label">Base URL</label>
-                <div class="replay-url-row">
-                    <input type="text" id="replay-base-url"
-                           placeholder="https://your-app.example.com"
-                           class="replay-url-input"
-                           oninput="checkAuthForUrl(this.value)">
-                    <button id="replay-run-btn" class="btn btn-primary replay-run" onclick="runReplay()">▶ Run Replay</button>
+                <div class="form-row">
+                    <label class="field-label" for="replay-base-url">Base URL</label>
+                    <div class="replay-url-row">
+                        <input type="text" id="replay-base-url" class="text-input"
+                               placeholder="https://your-app.example.com"
+                               oninput="checkAuthForUrl(this.value)">
+                        <button id="replay-run-btn" class="btn btn-primary replay-run" onclick="runReplay()">Run replay</button>
+                    </div>
                 </div>
 
                 <div id="replay-auth-section" class="replay-auth-section">
                     <div class="replay-auth-row">
                         <span id="replay-auth-status" class="auth-badge no-auth">No auth</span>
-                        <button class="btn btn-sm btn-auth-gen" onclick="generateAuth()" title="Opens a browser — log in, close it, done">
-                            Generate Auth
-                        </button>
+                        <button class="btn btn-sm btn-outline" onclick="generateAuth()" title="Opens a browser — log in, close it, done">Generate auth</button>
                         <label class="btn btn-sm btn-outline" for="auth-file-upload">Upload</label>
                         <input type="file" id="auth-file-upload" accept=".json" hidden onchange="uploadAuthFile(this)">
                         <a id="replay-auth-download" class="btn btn-sm btn-outline auth-download-link hidden" href="#" download>Download</a>
@@ -560,17 +580,17 @@
                 </div>
 
                 <div class="replay-options">
-                    <label class="replay-checkbox-label">
+                    <label class="checkbox-row">
                         <input type="checkbox" id="replay-headed" checked>
-                        <span>Show browser (headed mode)</span>
+                        <span>Show the browser</span>
                     </label>
-                    <label class="replay-checkbox-label">
+                    <label class="checkbox-row">
                         <input type="checkbox" id="replay-auto-heal" checked>
-                        <span>Auto-heal with AI</span>
-                        <span id="ollama-status" class="ollama-badge">checking...</span>
+                        <span>Heal with AI</span>
+                        <span id="ollama-status" class="ollama-badge">checking…</span>
                     </label>
                 </div>
-                <p class="replay-hint">Runs against any environment — staging, localhost, or prod.</p>
+                <p class="replay-hint">Runs against staging, localhost or prod.</p>
                 <div id="replay-env-vars"></div>
             </div>
 
@@ -595,142 +615,147 @@
 
             <div id="replay-screenshots" class="replay-screenshots hidden">
                 <div class="replay-screenshots-header">
-                    <span>Step Screenshots</span>
+                    <span>Step screenshots</span>
                     <span id="screenshot-counter" class="screenshot-counter"></span>
                 </div>
                 <div class="screenshot-carousel">
-                    <button id="ss-prev" class="ss-arrow ss-arrow-left" onclick="screenshotNav(-1)" title="Previous step">&#8249;</button>
+                    <button id="ss-prev" class="ss-arrow ss-arrow-left" onclick="screenshotNav(-1)" title="Previous step" aria-label="Previous step">&#8249;</button>
                     <div id="screenshot-strip" class="screenshot-strip"></div>
-                    <button id="ss-next" class="ss-arrow ss-arrow-right" onclick="screenshotNav(1)" title="Next step">&#8250;</button>
+                    <button id="ss-next" class="ss-arrow ss-arrow-right" onclick="screenshotNav(1)" title="Next step" aria-label="Next step">&#8250;</button>
                 </div>
                 <div id="screenshot-dots" class="screenshot-dots"></div>
             </div>
 
-            <!-- Diagnostics panel – shown after replay when data is available -->
             <div id="diagnostics-panel" class="diagnostics-panel hidden">
                 <div class="diag-header" onclick="toggleDiagnostics()">
-                    <span class="diag-title">
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="vertical-align:-2px;margin-right:5px"><path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1ZM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-3a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 5Zm0 7a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></svg>
-                        Replay Diagnostics
-                    </span>
+                    <span class="diag-title">Replay diagnostics</span>
                     <span id="diag-summary" class="diag-summary"></span>
                     <span id="diag-chevron" class="diag-chevron">▾</span>
                 </div>
                 <div id="diag-body" class="diag-body">
                     <div id="diag-console" class="diag-section hidden">
                         <div class="diag-section-title diag-error">
-                            <span>⛔ Console Errors</span>
+                            <span>Console errors</span>
                             <span id="diag-console-count" class="diag-count"></span>
                         </div>
                         <ul id="diag-console-list" class="diag-list"></ul>
                     </div>
                     <div id="diag-network" class="diag-section hidden">
                         <div class="diag-section-title diag-warn">
-                            <span>⚡ Network Failures</span>
+                            <span>Network failures</span>
                             <span id="diag-network-count" class="diag-count"></span>
                         </div>
                         <ul id="diag-network-list" class="diag-list"></ul>
                     </div>
                     <div id="diag-api" class="diag-section hidden">
                         <div class="diag-section-title diag-info">
-                            <span>🔗 API Calls</span>
+                            <span>API calls</span>
                             <span id="diag-api-count" class="diag-count"></span>
                         </div>
                         <ul id="diag-api-list" class="diag-list"></ul>
                     </div>
-                    <div id="diag-empty" class="diag-empty hidden">No console errors, network failures, or API calls captured.</div>
+                    <div id="diag-empty" class="diag-empty hidden">No console errors, network failures or API calls were captured.</div>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- HITL Config Modal -->
-    <div id="hitl-config-modal" class="modal hidden">
+    <!-- ══ HITL config ══ -->
+    <div id="hitl-config-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="hitl-title">
         <div class="modal-content modal-settings">
-            <button class="modal-close" onclick="closeHITLConfigModal()">&times;</button>
-            <h2>HITL Review Settings</h2>
-            <p class="section-desc">Configure automatic approval thresholds. Journeys above the threshold are auto-approved; below are queued for human review.</p>
+            <button class="modal-close" onclick="closeHITLConfigModal()" aria-label="Close">&times;</button>
+            <header class="modal-head">
+                <h2 id="hitl-title">Auto-approve threshold</h2>
+                <p class="section-desc">Journeys at or above the threshold skip review. Everything below waits for a human.</p>
+            </header>
             <div class="settings-form">
-                <label class="replay-label">Auto-Approve Threshold</label>
-                <div class="threshold-slider-row">
-                    <input type="range" id="hitl-threshold-slider" min="0.5" max="1.0" step="0.05" value="0.85"
-                           oninput="document.getElementById('hitl-threshold-val').textContent = (this.value * 100).toFixed(0) + '%'">
-                    <span id="hitl-threshold-val" class="range-val">85%</span>
-                </div>
-                <p class="settings-hint">Journeys with confidence &ge; this threshold skip human review.</p>
+                <label class="field-label" for="hitl-threshold-slider">Confidence threshold <span id="hitl-threshold-val" class="range-val">85%</span></label>
+                <input type="range" id="hitl-threshold-slider" min="0.5" max="1.0" step="0.05" value="0.85"
+                       oninput="document.getElementById('hitl-threshold-val').textContent = (this.value * 100).toFixed(0) + '%'">
                 <div class="settings-actions">
                     <button class="btn btn-primary" onclick="saveHITLConfig()">Save</button>
-                    <span id="hitl-config-status" class="settings-status"></span>
+                    <span id="hitl-config-status" class="settings-status" role="status"></span>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Correct Journey Modal -->
-    <div id="correct-modal" class="modal hidden">
-        <div class="modal-content modal-settings">
-            <button class="modal-close" onclick="closeCorrectModal()">&times;</button>
-            <h2>Correct Journey Labels</h2>
-            <p class="section-desc">Edit the AI's labels, then save to approve. Your corrections improve future labeling.</p>
+    <!-- ══ Correct labels ══ -->
+    <div id="correct-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="correct-title">
+        <div class="modal-content modal-wide">
+            <button class="modal-close" onclick="closeCorrectModal()" aria-label="Close">&times;</button>
+            <header class="modal-head">
+                <h2 id="correct-title">Correct the labels</h2>
+                <p class="section-desc">Edit what the model guessed, then approve. Corrections train future labelling.</p>
+            </header>
             <input type="hidden" id="correct-journey-id">
             <div class="correct-comparison">
                 <div class="correct-side correct-ai">
-                    <h3>AI Suggestion</h3>
+                    <h3 class="block-title">Model suggestion</h3>
                     <div id="correct-ai-name" class="correct-field"></div>
                     <div id="correct-ai-domain" class="correct-field"></div>
                     <div id="correct-ai-feature" class="correct-field"></div>
                     <div id="correct-ai-confidence" class="correct-field"></div>
                 </div>
                 <div class="correct-side correct-human">
-                    <h3>Your Correction</h3>
-                    <label class="replay-label">Name</label>
-                    <input type="text" id="correct-name" class="replay-url-input">
-                    <label class="replay-label">Domain</label>
-                    <input type="text" id="correct-domain" class="replay-url-input" list="correct-domain-list">
-                    <datalist id="correct-domain-list"></datalist>
-                    <label class="replay-label">Feature</label>
-                    <input type="text" id="correct-feature" class="replay-url-input" list="correct-feature-list">
-                    <datalist id="correct-feature-list"></datalist>
-                    <label class="replay-label">Tags (comma separated)</label>
-                    <input type="text" id="correct-tags" class="replay-url-input" placeholder="regression, smoke, login">
-                    <label class="replay-label">Note (optional)</label>
-                    <input type="text" id="correct-note" class="replay-url-input" placeholder="Why did you correct this?">
+                    <h3 class="block-title">Your correction</h3>
+                    <div class="form-row">
+                        <label class="field-label" for="correct-name">Name</label>
+                        <input type="text" id="correct-name" class="text-input">
+                    </div>
+                    <div class="form-row">
+                        <label class="field-label" for="correct-domain">Domain</label>
+                        <input type="text" id="correct-domain" class="text-input" list="correct-domain-list">
+                        <datalist id="correct-domain-list"></datalist>
+                    </div>
+                    <div class="form-row">
+                        <label class="field-label" for="correct-feature">Feature</label>
+                        <input type="text" id="correct-feature" class="text-input" list="correct-feature-list">
+                        <datalist id="correct-feature-list"></datalist>
+                    </div>
+                    <div class="form-row">
+                        <label class="field-label" for="correct-tags">Tags <span class="field-hint">comma separated</span></label>
+                        <input type="text" id="correct-tags" class="text-input" placeholder="regression, smoke, login">
+                    </div>
+                    <div class="form-row">
+                        <label class="field-label" for="correct-note">Note <span class="field-hint">optional</span></label>
+                        <input type="text" id="correct-note" class="text-input" placeholder="Why this label is wrong">
+                    </div>
                 </div>
             </div>
-            <div class="settings-actions" style="margin-top:1rem">
-                <button class="btn btn-primary" onclick="submitCorrection()">Save &amp; Approve</button>
-                <span id="correct-status" class="settings-status"></span>
+            <div class="settings-actions">
+                <button class="btn btn-primary" onclick="submitCorrection()">Save and approve</button>
+                <span id="correct-status" class="settings-status" role="status"></span>
             </div>
         </div>
     </div>
 
-    <!-- Explore Modal -->
-    <div id="explore-modal" class="modal hidden">
-        <div class="modal-content modal-explore">
-            <button class="modal-close" onclick="closeExploreModal()">&times;</button>
+    <!-- ══ Explore variants ══ -->
+    <div id="explore-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="explore-title">
+        <div class="modal-content modal-wide">
+            <button class="modal-close" onclick="closeExploreModal()" aria-label="Close">&times;</button>
             <input type="hidden" id="explore-journey-id">
 
-            <div class="replay-header">
-                <span class="replay-icon">&#128270;</span>
+            <header class="modal-head replay-header">
                 <div>
-                    <h2 id="explore-title">Explore Journey</h2>
-                    <p class="section-desc">Automatically test edge cases: empty fields, invalid formats, boundary values, skipped steps</p>
+                    <h2 id="explore-title">Explore variants</h2>
+                    <p class="section-desc">Empty fields, invalid formats, boundary values, skipped steps.</p>
                 </div>
-            </div>
+            </header>
 
             <div class="replay-config">
-                <label class="replay-label">Base URL</label>
-                <div class="replay-url-row">
-                    <input type="text" id="explore-base-url"
-                           placeholder="https://your-app.example.com"
-                           class="replay-url-input">
-                    <button id="explore-run-btn" class="btn btn-explore" onclick="runExploration()">&#128270; Run Exploration</button>
+                <div class="form-row">
+                    <label class="field-label" for="explore-base-url">Base URL</label>
+                    <div class="replay-url-row">
+                        <input type="text" id="explore-base-url" class="text-input" placeholder="https://your-app.example.com">
+                        <button id="explore-run-btn" class="btn btn-primary" onclick="runExploration()">Run exploration</button>
+                    </div>
                 </div>
-                <p class="replay-hint">Runs mutation variants to find validation bugs. No auth injection — raw app behavior.</p>
-                <label class="replay-checkbox-label">
+                <p class="replay-hint">Runs mutation variants to find validation bugs. No auth injection — raw app behaviour.</p>
+                <label class="checkbox-row">
                     <input type="checkbox" id="explore-autoresearch" checked>
-                    <span>Deep Research</span>
-                    <span class="explore-research-badge">DOM + AI</span>
+                    <span>Deep research</span>
+                    <span class="explore-research-badge">DOM + model</span>
                 </label>
             </div>
 
@@ -750,7 +775,7 @@
                         <tr>
                             <th>Variant</th>
                             <th>Result</th>
-                            <th>App Behavior</th>
+                            <th>App behaviour</th>
                             <th>Duration</th>
                             <th>Log</th>
                         </tr>
@@ -761,59 +786,52 @@
         </div>
     </div>
 
-    <!-- Site Audit Modal -->
-    <div id="audit-modal" class="modal hidden">
-        <div class="modal-content modal-explorer">
-            <button class="modal-close" onclick="closeAuditModal()">&times;</button>
-            <div class="explorer-header">
-                <span class="explorer-icon">&#128203;</span>
-                <div>
-                    <h2>AI Site Quality Audit</h2>
-                    <p class="section-desc">AI-powered usability, performance, accessibility, and tech stack assessment</p>
+    <!-- ══ Site audit ══ -->
+    <div id="audit-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="audit-title">
+        <div class="modal-content modal-wide">
+            <button class="modal-close" onclick="closeAuditModal()" aria-label="Close">&times;</button>
+            <header class="modal-head">
+                <h2 id="audit-title">Audit a page</h2>
+                <p class="section-desc">Usability, appearance, accessibility, performance and tech stack, graded.</p>
+            </header>
+            <div class="form-row">
+                <label class="field-label" for="audit-url">Target URL</label>
+                <div class="replay-url-row">
+                    <input type="text" id="audit-url" class="text-input" placeholder="https://example.com">
+                    <button id="audit-run-btn" class="btn btn-primary" onclick="runSiteAudit()">Run audit</button>
                 </div>
             </div>
-            <div class="explorer-config">
-                <label class="replay-label">Target URL</label>
-                <input type="text" id="audit-url" class="replay-url-input" placeholder="https://example.com">
-                <button id="audit-run-btn" class="btn btn-primary" style="margin-top:0.75rem" onclick="runSiteAudit()">Run Audit</button>
-            </div>
-            <div id="audit-loading" class="hidden" style="text-align:center;padding:2rem">
+            <div id="audit-loading" class="hidden loading-block">
                 <div class="spinner"></div>
-                <p style="margin-top:1rem;color:var(--muted)">Auditing site... analyzing DOM, performance, and tech stack...</p>
+                <p>Reading the DOM, timing the load, checking the stack…</p>
             </div>
-            <div id="audit-results" class="hidden" style="margin-top:1rem"></div>
+            <div id="audit-results" class="hidden"></div>
         </div>
     </div>
 
-    <!-- Performance Modal -->
-    <div id="perf-modal" class="modal hidden">
-        <div class="modal-content modal-explorer">
-            <button class="modal-close" onclick="closePerfModal()">&times;</button>
-            <div class="explorer-header">
-                <span class="explorer-icon">&#9202;</span>
-                <div>
-                    <h2>Performance Telemetry</h2>
-                    <p class="section-desc">Step timing and Web Vitals across test runs</p>
-                </div>
-            </div>
-            <div id="perf-loading" class="hidden" style="text-align:center;padding:2rem">
+    <!-- ══ Performance ══ -->
+    <div id="perf-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="perf-title">
+        <div class="modal-content modal-wide">
+            <button class="modal-close" onclick="closePerfModal()" aria-label="Close">&times;</button>
+            <header class="modal-head">
+                <h2 id="perf-title">Performance telemetry</h2>
+                <p class="section-desc">Step timing and Web Vitals across recent runs.</p>
+            </header>
+            <div id="perf-loading" class="hidden loading-block">
                 <div class="spinner"></div>
             </div>
-            <div id="perf-results" style="margin-top:1rem"></div>
+            <div id="perf-results"></div>
         </div>
     </div>
 
-    <!-- Expansion Progress Modal -->
-    <div id="expand-modal" class="modal hidden">
-        <div class="modal-content modal-explorer">
-            <button class="modal-close" onclick="closeExpandModal()">&times;</button>
-            <div class="explorer-header">
-                <span class="explorer-icon">&#127793;</span>
-                <div>
-                    <h2>Discovering Related Flows</h2>
-                    <p class="section-desc">AI is exploring alternative paths, edge cases, and sibling features</p>
-                </div>
-            </div>
+    <!-- ══ Related flows ══ -->
+    <div id="expand-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="expand-title">
+        <div class="modal-content modal-wide">
+            <button class="modal-close" onclick="closeExpandModal()" aria-label="Close">&times;</button>
+            <header class="modal-head">
+                <h2 id="expand-title">Discover related flows</h2>
+                <p class="section-desc">The agent walks alternative paths, edge cases and sibling features.</p>
+            </header>
             <div id="expand-progress" class="explorer-progress">
                 <div class="explorer-stats-row">
                     <div class="explorer-stat">
@@ -838,57 +856,37 @@
                 </div>
             </div>
             <div id="expand-results" class="explorer-results hidden">
-                <h3>Discovered Related Journeys</h3>
+                <h3 class="block-title">Related journeys</h3>
                 <div id="expand-journeys-list" class="explorer-journeys-list"></div>
-                <div class="settings-actions" style="margin-top:1rem">
-                    <button class="btn btn-primary" onclick="saveExpandedJourneys()">Save All Journeys</button>
-                    <span id="expand-save-status" class="settings-status"></span>
+                <div class="settings-actions">
+                    <button class="btn btn-primary" onclick="saveExpandedJourneys()">Save all journeys</button>
+                    <span id="expand-save-status" class="settings-status" role="status"></span>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Login overlay — shown when no auth token present or on 401 -->
-    <div id="vigil-login-overlay" class="hidden" style="
-        position:fixed;inset:0;z-index:9999;
-        background:rgba(10,10,18,0.85);
-        display:flex;align-items:center;justify-content:center;
-        backdrop-filter:blur(4px);
-    ">
-        <div style="
-            background:var(--surface,#16161e);
-            border:1px solid var(--border,#2a2a3a);
-            border-radius:12px;
-            padding:2rem 2.5rem;
-            width:100%;max-width:360px;
-            box-shadow:0 8px 40px rgba(0,0,0,0.5);
-        ">
-            <h2 style="margin:0 0 0.25rem;font-size:1.25rem;color:var(--text,#e8e8f0)">Vigil</h2>
-            <p style="margin:0 0 1.5rem;color:var(--text-muted,#888);font-size:0.875rem">Sign in to continue</p>
+    <!-- ══ Login ══ -->
+    <div id="vigil-login-overlay" class="login-overlay hidden">
+        <div class="login-card">
+            <svg class="login-mark" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                <circle cx="12" cy="12" r="2.4" fill="currentColor"/>
+                <path d="M12 1.2v3M12 19.8v3M1.2 12h3M19.8 12h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            <h2 class="login-title">Sign in to Vigil</h2>
+            <p class="login-note">Use the admin credentials printed on first run.</p>
             <form id="login-form" onsubmit="_loginSubmit(); return false;">
-                <div style="margin-bottom:1rem">
-                    <input id="login-username" type="text" placeholder="Username"
-                        autocomplete="username"
-                        style="width:100%;box-sizing:border-box;padding:0.6rem 0.75rem;
-                               border:1px solid var(--border,#2a2a3a);border-radius:6px;
-                               background:var(--bg,#0d0d14);color:var(--text,#e8e8f0);
-                               font-size:0.9rem;outline:none;">
+                <div class="form-row">
+                    <label class="field-label" for="login-username">Username</label>
+                    <input id="login-username" type="text" class="text-input" placeholder="admin" autocomplete="username" autofocus>
                 </div>
-                <div style="margin-bottom:1.25rem">
-                    <input id="login-password" type="password" placeholder="Password"
-                        autocomplete="current-password"
-                        style="width:100%;box-sizing:border-box;padding:0.6rem 0.75rem;
-                               border:1px solid var(--border,#2a2a3a);border-radius:6px;
-                               background:var(--bg,#0d0d14);color:var(--text,#e8e8f0);
-                               font-size:0.9rem;outline:none;">
+                <div class="form-row">
+                    <label class="field-label" for="login-password">Password</label>
+                    <input id="login-password" type="password" class="text-input" placeholder="••••••••" autocomplete="current-password">
                 </div>
-                <div id="login-error" style="color:#f87171;font-size:0.8rem;margin-bottom:0.75rem;display:none;"></div>
-                <button type="submit" id="login-btn"
-                    style="width:100%;padding:0.65rem;
-                           background:var(--brand,#5e6ad2);color:#fff;
-                           border:none;border-radius:6px;font-size:0.9rem;
-                           font-weight:600;cursor:pointer;"
-                    onclick="_loginSubmit()">Sign in</button>
+                <div id="login-error" class="login-error" role="alert"></div>
+                <button type="submit" id="login-btn" class="btn btn-primary btn-block">Sign in</button>
             </form>
         </div>
     </div>

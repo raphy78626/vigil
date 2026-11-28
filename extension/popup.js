@@ -13,6 +13,11 @@ function updateUI(s) {
   if (s.backendUrl) {
     document.getElementById('backend-input').value = s.backendUrl;
   }
+  const ts = document.getElementById('token-status');
+  ts.textContent = s.hasIngestToken ? '· saved' : '· not set';
+  ts.style.color = s.hasIngestToken ? 'var(--pass)' : 'var(--warn)';
+
+  document.getElementById('toggle-btn').textContent = s.enabled ? 'Pause' : 'Resume';
 }
 
 chrome.runtime.sendMessage({ type: 'GET_STATE' }, updateUI);
@@ -34,17 +39,24 @@ document.getElementById('backend-input').addEventListener('change', (e) => {
   chrome.runtime.sendMessage({ type: 'SET_BACKEND_URL', url: e.target.value.trim() });
 });
 
+document.getElementById('token-input').addEventListener('change', (e) => {
+  chrome.runtime.sendMessage({ type: 'SET_INGEST_TOKEN', token: e.target.value }, () => {
+    e.target.value = '';
+    chrome.runtime.sendMessage({ type: 'GET_STATE' }, updateUI);
+  });
+});
+
 document.getElementById('flush-btn').addEventListener('click', () => {
   const btn = document.getElementById('flush-btn');
   const msg = document.getElementById('flush-msg');
   btn.disabled = true;
-  btn.textContent = 'Flushing...';
+  btn.textContent = 'Flushing…';
   msg.textContent = '';
   msg.className = 'flush-msg';
 
   chrome.runtime.sendMessage({ type: 'FLUSH_TO_BACKEND' }, (result) => {
     btn.disabled = false;
-    btn.textContent = 'Flush to Backend';
+    btn.textContent = 'Flush to backend';
     if (result?.ok) {
       msg.textContent = `Sent ${result.count} events to backend`;
       msg.className = 'flush-msg ok';
@@ -58,8 +70,10 @@ document.getElementById('flush-btn').addEventListener('click', () => {
 
 document.getElementById('export-btn').addEventListener('click', () => {
   chrome.runtime.sendMessage({ type: 'EXPORT_EVENTS' }, (events) => {
+    const msg = document.getElementById('flush-msg');
     if (!events || !events.length) {
-      alert('No events captured yet. Browse a website first!');
+      msg.textContent = 'Nothing captured yet — browse a site first.';
+      msg.className = 'flush-msg err';
       return;
     }
     const blob = new Blob([JSON.stringify(events, null, 2)], { type: 'application/json' });
