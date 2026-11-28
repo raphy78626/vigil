@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, WebSock
 from pydantic import BaseModel
 
 from testai import state
+from testai.privacy import redact_event, redact_events
 from testai.team.auth import require_auth
 
 router = APIRouter()
@@ -90,8 +91,9 @@ async def ingest_events(req: IngestRequest, request: Request, authorization: Opt
     _check_rate_limit(request.client.host if request.client else "unknown")
     import tempfile
 
+    events = redact_events(req.events)
     tmp = Path(tempfile.mktemp(suffix=".json"))
-    tmp.write_text(json.dumps(req.events))
+    tmp.write_text(json.dumps(events))
 
     try:
         if req.use_llm:
@@ -119,6 +121,9 @@ async def ingest_file(file: UploadFile = File(...), use_llm: bool = False, _payl
     """Upload an exported JSON file from the extension."""
     content = await file.read()
     events = json.loads(content)
+    if not isinstance(events, list):
+        raise HTTPException(status_code=400, detail="Expected a JSON array of events.")
+    events = redact_events(events)
 
     import tempfile
 
@@ -188,7 +193,7 @@ async def ws_events(websocket: WebSocket, token: Optional[str] = None):
             action = data.get("action", "event")
 
             if action == "event":
-                _ws_event_buffers[session_id].append(data.get("event", data))
+                _ws_event_buffers[session_id].append(redact_event(data.get("event", data)))
                 await websocket.send_json({
                     "type": "ack",
                     "count": len(_ws_event_buffers[session_id]),

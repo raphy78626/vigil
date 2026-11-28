@@ -9,6 +9,8 @@
  *   - Handle export / clear / toggle / allowlist
  */
 
+importScripts('redact.js'); // defines self.VigilRedact
+
 const SESSION_IDLE_MS = 30 * 60 * 1000; // 30 min → new session
 
 const state = {
@@ -75,7 +77,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       break;
 
     case 'EXPORT_EVENTS':
-      exportAllEvents().then(data => sendResponse(data));
+      exportAllEvents().then(data => sendResponse(data.map(e => VigilRedact.redactEvent(e))));
       return true;
 
     case 'CLEAR_EVENTS':
@@ -157,7 +159,9 @@ function handleCapturedEvent(event, tab) {
     }
     state.lastEventAt = now;
 
-    const enrichedEvent = {
+    // Privacy boundary: everything stored (and later flushed) passes through
+    // redactEvent here, including fields this worker adds itself (tab.title).
+    const enrichedEvent = VigilRedact.redactEvent({
       ...event,
       id: crypto.randomUUID(),
       timestamp: now,
@@ -166,7 +170,7 @@ function handleCapturedEvent(event, tab) {
       sessionId: state.sessionId,
       pageTitle: tab?.title ?? event.pageTitle ?? '',
       domain: url.hostname,
-    };
+    });
 
     storeEvent(enrichedEvent);
     state.eventsToday++;
@@ -237,8 +241,11 @@ async function flushToBackend() {
     return { ok: false, error: 'No backend URL configured' };
   }
 
-  const events = await exportAllEvents();
-  if (!events.length) return { ok: true, count: 0 };
+  const stored = await exportAllEvents();
+  if (!stored.length) return { ok: true, count: 0 };
+  // Re-apply on the way out so events stored by an older extension version
+  // (before redaction existed) never leave the browser unredacted.
+  const events = stored.map(e => VigilRedact.redactEvent(e));
 
   try {
     const resp = await fetch(`${state.backendUrl}/api/ingest`, {

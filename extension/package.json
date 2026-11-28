@@ -1,14 +1,9 @@
 {
   "name": "vigil-extension",
   "version": "0.1.0",
-  "description": "Vigil Chrome Extension — Passive QA Capture Agent",
+  "private": true,
+  "description": "Vigil Chrome Extension — Passive QA Capture Agent. Load this folder unpacked; there is no build step.",
   "scripts": {
-    "build": "tsc && cp src/popup.html dist/ && cp -r icons dist/",
-    "watch": "tsc --watch",
-    "clean": "rm -rf dist"
-  },
-  "devDependencies": {
-    "typescript": "^5.4.0",
-    "@types/chrome": "^0.0.268"
+    "test": "node --test tests/*.test.js"
   }
 }

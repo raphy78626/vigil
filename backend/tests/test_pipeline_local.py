@@ -82,7 +82,9 @@ class TestPipelineLocal:
         steps = journeys[0].steps
         fill_steps = [s for s in steps if s.action_type == "fill_form"]
         assert len(fill_steps) >= 1
-        assert "user@example.com" in fill_steps[0].description
+        # Typed values must never be copied into descriptions (dashboard, LLM prompts, test names).
+        assert "user@example.com" not in fill_steps[0].description
+        assert fill_steps[0].description == "Fill Email"
 
     def test_noise_events_are_skipped(self, tmp_path):
         sess = str(uuid.uuid4())

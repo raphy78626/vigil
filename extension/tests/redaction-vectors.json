@@ -1,0 +1,43 @@
+{
+  "_comment": "Shared by extension/tests/redact.test.js and backend/tests/test_privacy_redact.py so the JS and Python implementations cannot drift.",
+  "text": [
+    ["mail alice.smith+qa@example.co.uk now", "mail [EMAIL] now"],
+    ["card 4111 1111 1111 1111", "card [CARD]"],
+    ["card 4111-1111-1111-1111", "card [CARD]"],
+    ["amex 378282246310005", "amex [CARD]"],
+    ["ssn 123-45-6789", "ssn [SSN]"],
+    ["call (415) 555-0132", "call [PHONE]"],
+    ["call +1 415 555 0132", "call [PHONE]"],
+    ["jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abcdefghijk", "jwt [JWT]"],
+    ["Authorization: Bearer abc.def-ghi_jkl123", "Authorization: Bearer [REDACTED]"],
+    ["key sk_live_51HxyzABCDEFGH", "key [SECRET]"],
+    ["ghp_abcdefghijklmnopqrstuvwxyz0123", "[SECRET]"],
+    ["AKIAABCDEFGHIJKLMNOP", "[SECRET]"],
+    ["Add to cart", "Add to cart"],
+    ["Order #12345", "Order #12345"],
+    ["t=1732780800001", "t=1732780800001"],
+    ["[EMAIL] [CARD]", "[EMAIL] [CARD]"]
+  ],
+  "url": [
+    ["https://app.test/reset?token=abc123&email=bob%40x.io&apiKey=K1&q=red+shoes&page=2",
+     "https://app.test/reset?token=[REDACTED]&email=[REDACTED]&apiKey=[REDACTED]&q=red+shoes&page=2"],
+    ["/s?keyword=cats&monkey=1", "/s?keyword=cats&monkey=1"],
+    ["/s?x-api-key=1&session_id=2&access_token=3", "/s?x-api-key=[REDACTED]&session_id=[REDACTED]&access_token=[REDACTED]"],
+    ["/search?q=alice%40example.com", "/search?q=[EMAIL]"],
+    ["/search?q=call%20me%20at%20415-555-0132%20(ok)", "/search?q=call%20me%20at%20[PHONE]%20(ok)"],
+    ["https://a.test/users/alice@example.com/profile", "https://a.test/users/[EMAIL]/profile"],
+    ["https://a.test/reset/9f8e7d6c5b4a39281706f5e4d3c2b1a0", "https://a.test/reset/[TOKEN]"],
+    ["https://a.test/orders/1234567890", "https://a.test/orders/1234567890"],
+    ["https://blog.test/how-to-reset-your-password-2024", "https://blog.test/how-to-reset-your-password-2024"],
+    ["https://a.test/items/123e4567-e89b-12d3-a456-426614174000", "https://a.test/items/123e4567-e89b-12d3-a456-426614174000"],
+    ["https://a.test/magic/Xk9-aB3dE5fG7hJ9kL1mN3pQ5rS7tU9v", "https://a.test/magic/[TOKEN]"],
+    ["https://a.test/pay/4111111111111111", "https://a.test/pay/[CARD]"],
+    ["https://a.test/cb#access_token=xyz&state=s1", "https://a.test/cb#access_token=[REDACTED]&state=s1"],
+    ["https://a.test/#/users/42?tab=info&otp=999", "https://a.test/#/users/42?tab=info&otp=[REDACTED]"],
+    ["https://a.test/docs#install", "https://a.test/docs#install"],
+    ["https://user:pw@a.test/x", "https://[REDACTED]@a.test/x"],
+    ["mailto:alice@example.com", "mailto:[EMAIL]"],
+    ["data:image/png;base64,AAAA", "data:[REDACTED]"],
+    ["https://shop.test/products/blue-shirt?color=blue&size=M", "https://shop.test/products/blue-shirt?color=blue&size=M"]
+  ]
+}

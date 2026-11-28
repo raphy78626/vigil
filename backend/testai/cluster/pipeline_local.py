@@ -301,11 +301,13 @@ def describe_step(event: Event, order: int) -> Step | None:
         field_name = (el.selectors.label or el.selectors.placeholder
                       or el.selectors.aria_label or el.selectors.name
                       or el.selectors.test_id or el.selectors.css or "field")
+        # Never copy the typed value into the description: descriptions are shown
+        # in the dashboard, sent to LLMs for labeling, and baked into exported test
+        # names. The value itself stays on the step (el.value) for replay.
         if el.input_type == "password":
             desc = f"Enter password in {field_name}"
         else:
-            val = el.value or "text"
-            desc = f"Type '{val[:30]}' into {field_name}"
+            desc = f"Fill {field_name}"
         action_type = "fill_form"
     elif event.type == EventType.CHANGE and event.element:
         el = event.element
